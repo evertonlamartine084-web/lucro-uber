@@ -69,7 +69,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outli
 form { display: flex; flex-direction: column; gap: 12px; }
 label, .campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
 label small { font-weight: 400; color: var(--muted); }
-input[type="text"], input[type="date"] { font: 600 22px/1.2 var(--font); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; min-width: 0; }
+input[type="text"], input[type="date"], input[type="email"], input[type="password"] { font: 600 22px/1.2 var(--font); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; min-width: 0; }
 input[type="date"] { font-size: 17px; font-weight: 400; }
 .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .duas > * { min-width: 0; }
@@ -98,12 +98,26 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .grade span { display: block; font-size: 13px; color: var(--muted); }
 .grade b { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
-#status { font-size: 12px; color: var(--muted); text-align: center; }
+#status { font-size: 12px; color: var(--muted); }
+#app { display: flex; flex-direction: column; gap: 14px; }
+.rodape { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
+#entrar input { font-size: 18px; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .barra i { transition: width .35s ease; } }
 </style>
 </head>
 <body>
 <main>
+  <section class="card" id="entrar" hidden>
+    <h2 style="font-size:20px">Lucro Uber</h2>
+    <p class="muted">Entre para guardar seus lançamentos na nuvem. Na primeira vez, preencha e toque em Criar conta.</p>
+    <form id="login" novalidate>
+      <label for="l-email">E-mail<input id="l-email" type="email" autocomplete="username" inputmode="email"></label>
+      <label for="l-senha">Senha <small>(mínimo de 8 caracteres)</small><input id="l-senha" type="password" autocomplete="current-password"></label>
+      <p class="erro" id="l-erro" role="alert"></p>
+      <div class="acoes"><button type="submit" class="ok" id="l-ok">Entrar</button><button type="button" id="l-criar" data-criar="1">Criar conta</button></div>
+    </form>
+  </section>
+  <div id="app">
   <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
   <div class="dias" id="dias" role="group" aria-label="Dias da semana"></div>
   <button type="button" class="lancar" data-lancar="1">+ Lançar</button>
@@ -111,7 +125,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   <section class="card" id="dia" aria-label="Dia escolhido"></section>
   <section class="card" id="mes" aria-label="Mês"></section>
   <section class="card" id="carro" aria-label="Carro"></section>
-  <p id="status" role="status">Carregando…</p>
+  </div>
+  <div class="rodape"><span id="status" role="status">Carregando…</span><button type="button" class="link" id="sair" data-sair="1" hidden>Sair</button></div>
 </main>
 
 <script>
@@ -129,7 +144,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   var SEM = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
   var CATS = ['Manutenção', 'Lavagem', 'Aluguel ou parcela', 'Comida', 'Outro'];
   var LOCAL_KEY = 'lucro-uber-v2';
-  var docs = [], col = null, modo = 'carregando', tipoForm = null;
+  var docs = [], col = null, sb = null, usuario = null, modo = 'carregando', tipoForm = null;
+  var SB_URL = 'https://djkwzknkixbrkwrfnsjj.supabase.co', SB_KEY = 'sb_publishable_2Kt8GyrHDSlO_t5S4Pc-GQ_zG456oVV'; // chave pública; o acesso é limitado por usuário no banco
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function iso(d) { var p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
@@ -250,7 +266,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   function render() {
     var lista = itens();
     renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista);
-    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
+    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem', fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
+    $('#sair').hidden = modo !== 'nuvem';
   }
 
   /* ---------- lançar ---------- */
@@ -325,34 +342,31 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   function gravarLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(docs)); } catch (e) {} }
   async function salvar(id, data) {
     if (col) { await col.doc(id).set(data); return; }
-    docs = docs.filter(function (d) { return d.id !== id; }).concat([Object.assign({ id: id }, data)]); gravarLocal();
+    if (sb) {
+      var r = await sb.from('lancamentos').upsert({ user_id: usuario.id, id: id, dados: data, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,id' });
+      if (r.error) throw r.error;
+    }
+    docs = docs.filter(function (d) { return d.id !== id; }).concat([Object.assign({ id: id }, data)]);
+    if (!sb) gravarLocal();
   }
   async function apagar(id) {
     if (col) { await col.doc(id).delete(); return; }
-    docs = docs.filter(function (d) { return d.id !== id; }); gravarLocal(); render();
-  }
-  async function iniciar() {
+    if (sb) { var r = await sb.from('lancamentos').delete().eq('id', id); if (r.error) throw r.error; }
+    docs = docs.filter(function (d) { return d.id !== id; });
+    if (!sb) gravarLocal();
     render();
+  }
+
+  /* Dentro do Claude: banco da própria página. */
+  async function iniciarClaude() {
     var db = null, uid = null;
     try {
-      if (window.claude && window.claude.use) {
-        var r = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-        db = r[0]; uid = r[1] ? await r[1].id() : null;
-      }
+      var r = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      db = r[0]; uid = r[1] ? await r[1].id() : null;
     } catch (e) {}
     if (!db || !uid) {
       modo = 'aparelho';
       try { docs = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]') || []; } catch (e) { docs = []; }
-      // Carga inicial, aplicada uma vez por aparelho (a versão sem banco começa com estes lançamentos).
-      try {
-        if (!localStorage.getItem('lucro-uber-carga-1')) {
-          [{ id: 'uber-2026-12-02', tipo: 'ganho', valor: 221.52, data: '2026-12-02' },
-           { id: 'uber-2026-12-03', tipo: 'ganho', valor: 119.62, data: '2026-12-03' },
-           { id: 'gasolina-2026-12-02', tipo: 'gasolina', valor: 180.72, data: '2026-12-02' }
-          ].forEach(function (c) { if (!docs.some(function (d) { return d.id === c.id; })) docs.push(c); });
-          localStorage.setItem('lucro-uber-carga-1', '1'); gravarLocal();
-        }
-      } catch (e) {}
       render(); return;
     }
     col = db.collection('data/users/' + uid);
@@ -364,8 +378,68 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     }, function () { clearTimeout(aviso); modo = 'erro'; render(); });
   }
 
+  /* No site: Supabase, com login por e-mail e senha. */
+  function carregarScript(src) {
+    return new Promise(function (ok, falhou) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = falhou; document.head.appendChild(s); });
+  }
+  function telaLogin() { usuario = null; docs = []; modo = 'fora'; $('#app').hidden = true; $('#entrar').hidden = false; render(); }
+  async function iniciarNuvem() {
+    $('#app').hidden = true;
+    try {
+      await carregarScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js');
+      sb = window.supabase.createClient(SB_URL, SB_KEY);
+      var r = await sb.auth.getSession();
+      if (r.data && r.data.session) await entrou(r.data.session.user); else telaLogin();
+    } catch (e) { modo = 'semrede'; render(); }
+  }
+  async function entrou(user) {
+    usuario = user; modo = 'carregando';
+    $('#entrar').hidden = true; $('#app').hidden = false; render();
+    // Lançamentos que estavam só neste aparelho sobem uma vez, sem sobrescrever o que já está na nuvem.
+    try {
+      var locais = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]') || [];
+      if (locais.length) {
+        var linhas = locais.filter(function (d) { return d && d.id; }).map(function (d) {
+          var dados = Object.assign({}, d); delete dados.id;
+          return { user_id: user.id, id: String(d.id), dados: dados };
+        });
+        var up = await sb.from('lancamentos').upsert(linhas, { onConflict: 'user_id,id', ignoreDuplicates: true });
+        if (!up.error) localStorage.removeItem(LOCAL_KEY);
+      }
+    } catch (e) {}
+    var r = await sb.from('lancamentos').select('id,dados');
+    if (r.error) { modo = 'erro'; render(); return; }
+    docs = r.data.map(function (l) { return Object.assign({}, l.dados, { id: l.id }); });
+    modo = 'nuvem'; render();
+  }
+  async function autenticar(criar) {
+    var email = $('#l-email').value.trim(), senha = $('#l-senha').value, erro = $('#l-erro');
+    erro.textContent = '';
+    if (!/^\S+@\S+\.\S+$/.test(email)) { erro.textContent = 'Digite seu e-mail.'; return; }
+    if (senha.length < 8) { erro.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
+    $('#l-ok').disabled = true; $('#l-criar').disabled = true;
+    try {
+      var r = criar ? await sb.auth.signUp({ email: email, password: senha }) : await sb.auth.signInWithPassword({ email: email, password: senha });
+      if (r.error) {
+        var m = String(r.error.message || '');
+        erro.textContent = /invalid login/i.test(m) ? 'E-mail ou senha errados. Se ainda não tem conta, toque em Criar conta.'
+          : /already registered/i.test(m) ? 'Esse e-mail já tem conta. Toque em Entrar.'
+          : /signups? not allowed|disabled/i.test(m) ? 'A criação de contas está fechada.'
+          : 'Não deu certo: ' + m;
+      } else if (r.data.session) { $('#l-senha').value = ''; await entrou(r.data.session.user); }
+      else erro.textContent = 'Conta criada. Confirme pelo link que chegou no seu e-mail e depois toque em Entrar.';
+    } catch (e) { erro.textContent = 'Sem internet. Tente de novo.'; }
+    $('#l-ok').disabled = false; $('#l-criar').disabled = false;
+  }
+  function iniciar() {
+    render();
+    if (window.claude && window.claude.use) iniciarClaude(); else iniciarNuvem();
+  }
+
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.criar) { autenticar(true); return; }
+    if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.lancar) { escolher(); return; }
     if (b.dataset.novo) { abrir(b.dataset.novo); return; }
     if (b.dataset.cancelar) { fechar(); return; }
@@ -386,7 +460,10 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       apagar(b.dataset.apagar).catch(function () { b.disabled = false; b.textContent = 'Tente de novo'; });
     }
   });
-  document.addEventListener('submit', function (e) { if (e.target.id === 'form') enviar(e); });
+  document.addEventListener('submit', function (e) {
+    if (e.target.id === 'form') enviar(e);
+    if (e.target.id === 'login') { e.preventDefault(); autenticar(false); }
+  });
   iniciar();
 })();
 </script>

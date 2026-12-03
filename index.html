@@ -343,6 +343,16 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (!db || !uid) {
       modo = 'aparelho';
       try { docs = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]') || []; } catch (e) { docs = []; }
+      // Carga inicial, aplicada uma vez por aparelho (a versão sem banco começa com estes lançamentos).
+      try {
+        if (!localStorage.getItem('lucro-uber-carga-1')) {
+          [{ id: 'uber-2026-12-02', tipo: 'ganho', valor: 221.52, data: '2026-12-02' },
+           { id: 'uber-2026-12-03', tipo: 'ganho', valor: 119.62, data: '2026-12-03' },
+           { id: 'gasolina-2026-12-02', tipo: 'gasolina', valor: 180.72, data: '2026-12-02' }
+          ].forEach(function (c) { if (!docs.some(function (d) { return d.id === c.id; })) docs.push(c); });
+          localStorage.setItem('lucro-uber-carga-1', '1'); gravarLocal();
+        }
+      } catch (e) {}
       render(); return;
     }
     col = db.collection('data/users/' + uid);

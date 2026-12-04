@@ -288,7 +288,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     var lista = itens();
     taxa = taxaGas(lista);
     renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista);
-    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem', fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
+    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     $('#sair').hidden = modo !== 'nuvem';
   }
 
@@ -568,9 +568,22 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     } catch (e) { erro.textContent = 'Sem internet. Tente de novo.'; }
     $('#l-ok').disabled = false; $('#l-criar').disabled = false;
   }
+  // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
+  // (o ícone instalado no celular costuma segurar a versão antiga).
+  var VERSAO = '6';
+  function verificarVersao() {
+    fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      t = t.trim();
+      if (!/^\d+$/.test(t) || t === VERSAO) return;
+      var ja = ''; try { ja = sessionStorage.getItem('lucro-uber-recarregou') || ''; sessionStorage.setItem('lucro-uber-recarregou', t); } catch (e) {}
+      if (ja !== t && !tipoForm && $('#painel').hidden) location.replace(location.pathname + '?v=' + t);
+    }).catch(function () {});
+  }
   function iniciar() {
     render();
-    if (window.claude && window.claude.use) iniciarClaude(); else iniciarNuvem();
+    if (window.claude && window.claude.use) { iniciarClaude(); return; }
+    iniciarNuvem(); verificarVersao();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') verificarVersao(); });
   }
 
   document.addEventListener('click', function (e) {

@@ -104,6 +104,26 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .passo b { min-width: 28px; text-align: center; font-size: 18px; }
 #status { font-size: 12px; color: var(--muted); }
 #app { display: flex; flex-direction: column; gap: 14px; }
+.tela { display: flex; flex-direction: column; gap: 14px; }
+.barra-topo { display: flex; align-items: center; gap: 12px; }
+.barra-topo h1 { font-size: 20px; margin: 0; }
+.barra-topo button { width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; }
+#menu { position: fixed; top: 0; bottom: 0; left: 0; width: 264px; max-width: 82%; z-index: 20; background: var(--card); padding: 20px 14px; display: flex; flex-direction: column; gap: 6px; transform: translateX(-105%); box-shadow: 0 0 40px rgba(15, 20, 30, .18); }
+#menu.aberto { transform: none; }
+#menu .marca { font-weight: 700; font-size: 18px; padding: 6px 12px 14px; }
+#menu button { text-align: left; border: 0; background: none; border-radius: 12px; padding: 12px; min-height: 50px; font-size: 17px; font-weight: 600; color: var(--muted); }
+#menu button[aria-current="page"] { background: var(--ink); color: #fff; }
+#menu .menu-lancar { margin-top: 10px; background: var(--accent); color: #fff; text-align: center; }
+.fundo-menu { position: fixed; inset: 0; z-index: 10; border: 0; background: rgba(15, 20, 30, .42); }
+#entrar { width: 100%; max-width: 480px; align-self: center; }
+@media (prefers-reduced-motion: no-preference) { #menu { transition: transform .2s ease; } }
+@media (min-width: 820px) {
+  main { max-width: 780px; }
+  #app { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px 24px; align-items: start; }
+  #app > * { grid-column: 2; }
+  #menu { position: sticky; top: 16px; bottom: auto; grid-column: 1; grid-row: 1 / span 6; width: auto; max-width: none; transform: none; box-shadow: none; border-radius: 18px; }
+  .barra-topo button, .fundo-menu { display: none !important; }
+}
 .rodape { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
 #entrar input { font-size: 18px; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .barra i { transition: width .35s ease; } }
@@ -122,17 +142,39 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     </form>
   </section>
   <div id="app">
-  <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
-  <div class="dias" id="dias" role="group" aria-label="Dias da semana"></div>
-  <button type="button" class="lancar" data-lancar="1">+ Lançar</button>
-  <input type="file" id="arquivo" accept="application/pdf,.pdf" hidden>
-  <section class="card" id="painel" hidden></section>
-  <section class="card" id="dia" aria-label="Dia escolhido"></section>
-  <section class="card" id="mes" aria-label="Mês"></section>
-  <section class="card" id="carro" aria-label="Carro"></section>
-  <section class="card" id="fixos" aria-label="Custos fixos"></section>
+    <header class="barra-topo">
+      <button type="button" id="abre-menu" data-menu="1" aria-label="Abrir menu" aria-controls="menu">☰</button>
+      <h1 id="titulo-tela">Início</h1>
+    </header>
+    <button type="button" class="fundo-menu" id="fundo-menu" data-fechamenu="1" aria-label="Fechar menu" hidden></button>
+    <nav id="menu" aria-label="Menu">
+      <div class="marca">Lucro Uber</div>
+      <button type="button" data-tela="inicio" aria-current="page">Início</button>
+      <button type="button" data-tela="mes">Mês</button>
+      <button type="button" data-tela="carro">Carro e custos</button>
+      <button type="button" data-tela="conta">Conta</button>
+      <button type="button" class="menu-lancar" data-lancar="1">+ Lançar</button>
+    </nav>
+    <input type="file" id="arquivo" accept="application/pdf,.pdf" hidden>
+    <section class="card" id="painel" hidden></section>
+    <div class="tela" data-nome="inicio">
+      <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
+      <div class="dias" id="dias" role="group" aria-label="Dias da semana"></div>
+      <button type="button" class="lancar" data-lancar="1">+ Lançar</button>
+      <section class="card" id="dia" aria-label="Dia escolhido"></section>
+    </div>
+    <div class="tela" data-nome="mes" hidden>
+      <section class="card" id="mes" aria-label="Mês"></section>
+    </div>
+    <div class="tela" data-nome="carro" hidden>
+      <section class="card" id="carro" aria-label="Carro"></section>
+      <section class="card" id="fixos" aria-label="Custos fixos"></section>
+    </div>
+    <div class="tela" data-nome="conta" hidden>
+      <section class="card" id="conta" aria-label="Conta"></section>
+    </div>
   </div>
-  <div class="rodape"><span id="status" role="status">Carregando…</span><button type="button" class="link" id="sair" data-sair="1" hidden>Sair</button></div>
+  <div class="rodape"><span id="status" role="status">Carregando…</span></div>
 </main>
 
 <script>
@@ -362,12 +404,28 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
     $('#fixos').innerHTML = h;
   }
+  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', carro: 'Carro e custos', conta: 'Conta' };
+  function menu(aberto) { $('#menu').classList.toggle('aberto', aberto); $('#fundo-menu').hidden = !aberto; }
+  function irPara(nome) {
+    tela = TELAS[nome] ? nome : 'inicio';
+    document.querySelectorAll('.tela').forEach(function (t) { t.hidden = t.dataset.nome !== tela; });
+    document.querySelectorAll('#menu [data-tela]').forEach(function (b) { if (b.dataset.tela === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('#titulo-tela').textContent = TELAS[tela];
+    menu(false); window.scrollTo(0, 0);
+  }
+  function renderConta() {
+    var h = '<h3>Conta</h3>';
+    if (usuario && usuario.email) h += '<p>' + esc(usuario.email) + '</p>';
+    h += '<p class="muted small">' + esc($('#status').textContent) + '</p>';
+    if (modo === 'nuvem') h += '<div><button type="button" class="link" data-sair="1">Sair da conta</button></div>';
+    $('#conta').innerHTML = h;
+  }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista);
     renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos();
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
-    $('#sair').hidden = modo !== 'nuvem';
+    renderConta();
   }
 
   /* ---------- lançar ---------- */
@@ -663,7 +721,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '8';
+  var VERSAO = '9';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -684,7 +742,10 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.proj) { diasProj = (diasProj || 0) + Number(b.dataset.proj); renderMes(itens()); return; }
-    if (b.dataset.lancar) { escolher(); return; }
+    if (b.dataset.menu) { menu(true); return; }
+    if (b.dataset.fechamenu) { menu(false); return; }
+    if (b.dataset.tela) { fechar(); irPara(b.dataset.tela); return; }
+    if (b.dataset.lancar) { if (tela !== 'inicio') irPara('inicio'); menu(false); escolher(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }
     if (b.dataset.novo) { abrir(b.dataset.novo); return; }
@@ -706,6 +767,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       apagar(b.dataset.apagar).catch(function () { b.disabled = false; b.textContent = 'Tente de novo'; });
     }
   });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
   $('#arquivo').addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) importar(e.target.files[0]); });
   document.addEventListener('submit', function (e) {
     if (e.target.id === 'form') enviar(e);

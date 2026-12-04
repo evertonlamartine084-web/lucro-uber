@@ -98,6 +98,24 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .grade span { display: block; font-size: 13px; color: var(--muted); }
 .grade b { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.duas input { width: 100%; min-width: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal > span { text-align: center; font-size: 12px; color: var(--muted); }
+.cd { border: 0; border-radius: 10px; min-height: 48px; min-width: 0; padding: 4px 0; font-size: 12px; line-height: 1.25; color: var(--muted); background: var(--bg); }
+.cd b { display: block; font-size: 12px; color: var(--ink); }
+.cd.c1 { background: #DCE6FB; } .cd.c2 { background: #A9C0F5; color: var(--ink); }
+.cd.c3 { background: #3F6BE0; color: #fff; } .cd.c4 { background: #173BA6; color: #fff; }
+.cd.c3 b, .cd.c4 b { color: #fff; }
+.cd.hoje { outline: 2px solid var(--ink); outline-offset: -2px; }
+.seta { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 18px; line-height: 1; }
+.seta:disabled { opacity: .35; }
+.plan { display: grid; grid-template-columns: 56px repeat(7, 1fr); gap: 4px; align-items: center; }
+.plan > span { font-size: 12px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+.plan .ph { text-align: left; color: var(--ink); line-height: 1.15; }
+.plan .ph small { display: block; color: var(--muted); font-size: 11px; }
+.pc { min-height: 38px; min-width: 0; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: #fff; font-size: 15px; font-weight: 700; }
+.pc[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 .faixa { display: grid; grid-template-columns: 76px 1fr 84px; gap: 10px; align-items: center; }
 .faixa small { display: block; color: var(--muted); font-size: 12px; }
 .faixa b { text-align: right; }
@@ -155,6 +173,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       <button type="button" data-tela="inicio" aria-current="page">Início</button>
       <button type="button" data-tela="mes">Mês</button>
       <button type="button" data-tela="horas">Ganho por hora</button>
+      <button type="button" data-tela="plano">Planejar semana</button>
       <button type="button" data-tela="carro">Carro e custos</button>
       <button type="button" data-tela="conta">Conta</button>
       <button type="button" class="menu-lancar" data-lancar="1">+ Lançar</button>
@@ -169,14 +188,27 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     </div>
     <div class="tela" data-nome="mes" hidden>
       <section class="card" id="mes" aria-label="Mês"></section>
+      <section class="card" id="calendario" aria-label="Calendário do mês"></section>
     </div>
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
+    </div>
+    <div class="tela" data-nome="plano" hidden>
+      <section class="card" id="plano" aria-label="Planejar a semana"></section>
     </div>
     <div class="tela" data-nome="carro" hidden>
       <section class="card" id="carro" aria-label="Carro"></section>
       <section class="card" id="fixos" aria-label="Custos fixos"></section>
       <section class="card" id="reserva" aria-label="Reserva de manutenção"></section>
+      <section class="card" id="flex" aria-label="Álcool ou gasolina">
+        <h3>Álcool ou gasolina?</h3>
+        <div class="duas">
+          <label for="fx-a">Álcool <small>(R$ por litro)</small><input id="fx-a" type="text" inputmode="decimal" autocomplete="off"></label>
+          <label for="fx-g">Gasolina <small>(R$ por litro)</small><input id="fx-g" type="text" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <p id="fx-r" role="status" class="muted">Digite os dois preços da bomba.</p>
+        <p class="muted small">Regra dos 70%: o álcool rende cerca de 30% menos por litro, então só compensa quando custa até 70% do preço da gasolina. É uma média; vale para carro flex.</p>
+      </section>
     </div>
     <div class="tela" data-nome="conta" hidden>
       <section class="card" id="conta" aria-label="Conta"></section>
@@ -265,6 +297,30 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   function minutos(v) { return sessoes(v).reduce(function (a, s) { return a + s[1] - s[0]; }, 0); }
   function hm(min) { var m = Math.round(min); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); }
+  var SEM = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'], SEMC = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  var ritmo = null, est = { blocos: [] };
+  function bloco2h(min) { return Math.floor((((min % 1440) + 1440) % 1440) / 120); }
+  // Ritmo = ganho por hora rodando, de todos os dias com relatório. Blocos = o mesmo, por faixa de 2 horas.
+  function estat(lista) {
+    var blocos = [], dias = {}, i, tMin = 0, tGanho = 0;
+    for (i = 0; i < 12; i++) blocos.push({ min: 0, valor: 0, ph: 0 });
+    lista.forEach(function (x) {
+      if (x.tipo !== 'ganho' || !x.viagens.length) return;
+      dias[x.data] = (dias[x.data] || []).concat(x.viagens);
+      x.viagens.forEach(function (t) { blocos[bloco2h(t[0])].valor += t[2]; });
+      sessoes(x.viagens).forEach(function (s) { for (var m = s[0]; m < s[1]; m++) blocos[bloco2h(m)].min++; });
+    });
+    Object.keys(dias).forEach(function (k) {
+      var m = minutos(dias[k]); if (m < 20) return;
+      tMin += m; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k) tGanho += x.valor; });
+    });
+    blocos.forEach(function (b) { if (b.min >= 30) b.ph = b.valor / (b.min / 60); });
+    return { blocos: blocos, ritmo: tMin > 0 ? tGanho / (tMin / 60) : null };
+  }
+  function emHoras(falta) {
+    if (!ritmo || diaSel !== iso(hoje())) return '';
+    return ' No seu ritmo (' + BRL0.format(ritmo) + ' por hora), são umas ' + hm(falta / ritmo * 60) + ' rodando.';
+  }
   function porDia(f) { return f.periodo === 'ano' ? Number(f.valor) / 365 : Number(f.valor) * 12 / 365; }
   function custoFixo(de, ate, inteiro) {
     var fim = inteiro ? ate : iso(hoje()), total = 0; if (ate < fim) fim = ate;
@@ -326,13 +382,13 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       var p = Math.max(0, Math.min(1, s.ganho / m));
       h += '<div><div class="linha n"><span><b>' + BRL0.format(s.ganho) + '</b> de ' + BRL0.format(m) + '</span><span>' + N0.format(s.ganho / m * 100) + '%</span></div>' +
         '<div class="barra" style="margin-top:8px"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
-        '<p class="muted small" style="margin-top:6px">' + (s.ganho >= m ? 'Meta batida.' : 'Faltam ' + BRL0.format(m - s.ganho) + ' para a meta do dia.') + '</p></div>';
+        '<p class="muted small" style="margin-top:6px">' + (s.ganho >= m ? 'Meta batida.' : 'Faltam ' + BRL0.format(m - s.ganho) + ' para a meta do dia.' + emHoras(m - s.ganho)) + '</p></div>';
     }
     var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
     if (fd > 0) {
       var emp = fd / (taxa != null && taxa < 0.95 ? 1 - taxa : 1);
       h += '<p class="small"><b>Ponto de equilíbrio: ' + BRL0.format(emp) + '.</b> <span class="muted">É quanto você precisa ganhar no dia para pagar o carro' + (taxa != null ? ' e a gasolina' : '') + '. ' +
-        (s.ganho >= emp ? 'Já passou; o resto é lucro.' : 'Faltam ' + BRL0.format(emp - s.ganho) + '.') + '</span></p>';
+        (s.ganho >= emp ? 'Já passou; o resto é lucro.' : 'Faltam ' + BRL0.format(emp - s.ganho) + '.' + emHoras(emp - s.ganho)) + '</span></p>';
     }
     if (!doDia.length) h += '<p class="muted">Nada lançado neste dia.</p>';
     doDia.forEach(function (x) {
@@ -435,7 +491,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
     $('#fixos').innerHTML = h;
   }
-  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Ganho por hora', carro: 'Carro e custos', conta: 'Conta' };
+  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Ganho por hora', plano: 'Planejar a semana', carro: 'Carro e custos', conta: 'Conta' };
   function menu(aberto) { $('#menu').classList.toggle('aberto', aberto); $('#fundo-menu').hidden = !aberto; }
   function irPara(nome) {
     tela = TELAS[nome] ? nome : 'inicio';
@@ -505,6 +561,18 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       });
       h += '</div>';
     }
+    var sem = SEM.map(function (nome, k) { return { k: k, min: 0, ganho: 0, n: 0 }; });
+    lst.forEach(function (d) { var w = sem[(deIso(d.data).getDay() + 6) % 7]; w.min += d.min; w.ganho += d.ganho; w.n++; });
+    sem = sem.filter(function (w) { return w.n; });
+    sem.forEach(function (w) { w.ph = w.ganho / (w.min / 60); });
+    var maxS = Math.max.apply(null, sem.map(function (w) { return w.ph; })), topo = sem.length > 1 ? sem.filter(function (w) { return w.ph === maxS; })[0] : null;
+    h += '<div class="bloco"><h3>Dias da semana</h3>';
+    sem.forEach(function (w) {
+      h += '<div class="faixa"><span>' + SEM[w.k] + (w === topo ? '<small>melhor</small>' : '') + '</span>' +
+        '<div><div class="barra"><i style="width:' + (w.ph / maxS * 100).toFixed(1) + '%"></i></div><small class="n">média de ' + BRL0.format(w.ganho / w.n) + ' por dia · ' + w.n + (w.n === 1 ? ' dia' : ' dias') + '</small></div>' +
+        '<b class="n">' + BRL0.format(w.ph) + '/h</b></div>';
+    });
+    h += '</div>';
     h += '<div class="bloco"><h3>Por dia</h3>';
     lst.slice(0, 14).forEach(function (d) {
       h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small class="n">' + hm(d.min) + ' rodando · ' + d.corridas + ' corridas</small></div><span class="v n g">' + BRL0.format(d.ganho / (d.min / 60)) + '/h</span></div>';
@@ -513,10 +581,88 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       'Promoções entram no valor por hora do dia, mas não nos horários. ' + (lst.length < 5 ? 'Com ' + lst.length + (lst.length === 1 ? ' dia' : ' dias') + ' de relatório, os horários ainda são só um indício.' : '') + '</p>';
     $('#horas').innerHTML = h;
   }
+  var calMes = null;
+  function renderCal(lista) {
+    var h0 = hoje(), atual = new Date(h0.getFullYear(), h0.getMonth(), 1); if (!calMes) calMes = atual;
+    var a = calMes.getFullYear(), m = calMes.getMonth(), n = new Date(a, m + 1, 0).getDate(), desloc = (calMes.getDay() + 6) % 7;
+    var pref = a + '-' + String(m + 1).padStart(2, '0'), g = {}, max = 0, total = 0, melhor = '';
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0 && x.data.slice(0, 7) === pref) g[x.data] = (g[x.data] || 0) + x.valor; });
+    Object.keys(g).forEach(function (k) { total += g[k]; if (g[k] > max) { max = g[k]; melhor = k; } });
+    var rod = Object.keys(g).length, hj = iso(h0);
+    var h = '<div class="cab"><button type="button" class="seta" data-cal="-1" aria-label="Mês anterior">‹</button><h2>' + esc(maiuscula(MES.format(calMes))) + ' de ' + a + '</h2>' +
+      '<button type="button" class="seta" data-cal="1" aria-label="Mês seguinte"' + (calMes >= atual ? ' disabled' : '') + '>›</button></div><div class="cal">' +
+      SEMC.map(function (s) { return '<span>' + s + '</span>'; }).join('');
+    for (var i = 0; i < desloc; i++) h += '<span></span>';
+    for (var d = 1; d <= n; d++) {
+      var k = pref + '-' + String(d).padStart(2, '0'), v = g[k] || 0, niv = v > 0 ? Math.min(4, 1 + Math.floor(v / max * 3.999)) : 0;
+      h += '<button type="button" class="cd c' + niv + (k === hj ? ' hoje' : '') + '" data-ir="' + k + '" aria-label="Dia ' + d + (v > 0 ? ', ganhou ' + BRL0.format(v) : ', sem ganhos') + '">' + d + '<b class="n">' + (v > 0 ? N0.format(v) : '&nbsp;') + '</b></button>';
+    }
+    h += '</div>';
+    if (rod) h += '<p class="small"><b class="n">' + rod + '</b> ' + (rod === 1 ? 'dia rodado' : 'dias rodados') + ', média de <b class="n">' + BRL0.format(total / rod) + '</b> por dia. Melhor dia: ' + esc(DM.format(deIso(melhor))) + ', com <span class="n">' + BRL0.format(max) + '</span>.</p>';
+    h += '<p class="muted small">Quanto mais escuro, mais você ganhou no dia. Toque num dia para abrir.</p>';
+    $('#calendario').innerHTML = h;
+  }
+  // Planejador: semana-modelo guardada na config como { diaDaSemana: [blocos de 2 horas] }, segunda = 0.
+  var ORDEM = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1], planoErro = false;
+  function plano() { var p = cfg().plano; return p && typeof p === 'object' ? p : {}; }
+  function renderPlano() {
+    var p = plano(), marc = 0, semDado = 0, ganho = 0, porD = [0, 0, 0, 0, 0, 0, 0], hrsD = [0, 0, 0, 0, 0, 0, 0];
+    var h = '<h3>Minha semana</h3><p class="muted small">Toque nos horários em que você pretende rodar. ' +
+      (ritmo ? 'O app estima quanto entra, usando o que você fez por hora em cada horário.' : 'Depois de importar um relatório da Uber, o app passa a estimar quanto entra.') + '</p>' +
+      '<div class="plan"><span></span>' + SEMC.map(function (s) { return '<span>' + s + '</span>'; }).join('');
+    ORDEM.forEach(function (k) {
+      var b = est.blocos[k] || { ph: 0 }, de = k * 2, ate = k * 2 + 2;
+      h += '<span class="ph n">' + de + 'h–' + ate + 'h<small>' + (b.ph ? BRL0.format(b.ph) + '/h' : '') + '</small></span>';
+      for (var d = 0; d < 7; d++) {
+        var on = (p[d] || []).indexOf(k) >= 0;
+        if (on) { marc++; hrsD[d] += 2; if (!b.ph) semDado++; var v = 2 * (b.ph || ritmo || 0); ganho += v; porD[d] += v; }
+        h += '<button type="button" class="pc" data-plano="' + d + '-' + k + '" aria-pressed="' + on + '" aria-label="' + SEM[d] + ', das ' + de + 'h às ' + ate + 'h">' + (on ? '✓' : '') + '</button>';
+      }
+    });
+    h += '<span class="ph">Horas</span>' + hrsD.map(function (x) { return '<span class="n">' + (x ? x + 'h' : '–') + '</span>'; }).join('');
+    if (ritmo) h += '<span class="ph">Entra</span>' + porD.map(function (x) { return '<span class="n">' + (x ? N0.format(x) : '–') + '</span>'; }).join('');
+    h += '</div>';
+    if (planoErro) h += '<p class="c small">Não salvou. Confira a internet e toque de novo.</p>';
+    if (!marc) h += '<p class="muted">Nenhum horário marcado ainda.</p>';
+    else if (!ritmo) h += '<p><b class="n">' + marc * 2 + ' horas</b> marcadas na semana.</p>';
+    else {
+      var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
+      var gas = taxa != null ? ganho * taxa : 0, sobra = ganho - gas - fd * 7;
+      h += '<div class="grade n"><div><span>Horas na semana</span><b>' + marc * 2 + 'h</b></div><div><span>Deve entrar</span><b class="g">' + BRL0.format(ganho) + '</b></div>' +
+        (taxa != null ? '<div><span>Gasolina</span><b class="c">−' + BRL0.format(gas) + '</b></div>' : '') +
+        (fd > 0 ? '<div><span>Custos fixos da semana</span><b class="c">−' + BRL0.format(fd * 7) + '</b></div>' : '') +
+        '<div><span>' + (sobra < 0 ? 'Deve faltar' : 'Deve sobrar') + '</span><b>' + BRL0.format(Math.abs(sobra)) + '</b></div>' +
+        '<div><span>Em um mês assim</span><b>' + (sobra < 0 ? '−' : '') + BRL0.format(Math.abs(sobra) * 365 / 12 / 7) + '</b></div></div>' +
+        '<p class="muted small">Estimativa pelo que você já fez em cada horário' + (semDado ? '; ' + (semDado === 1 ? 'no horário marcado que ainda não tem dados' : 'nos ' + semDado + ' horários marcados que ainda não têm dados') + ', usei a sua média geral (' + BRL0.format(ritmo) + ' por hora)' : '') + '. Fica mais confiável com mais relatórios.</p>';
+    }
+    if (marc) h += '<div><button type="button" class="link" data-plano="limpar">Limpar tudo</button></div>';
+    $('#plano').innerHTML = h;
+  }
+  function mudarPlano(chave) {
+    var p = JSON.parse(JSON.stringify(plano()));
+    if (chave === 'limpar') p = {};
+    else { var pr = chave.split('-'), a = p[pr[0]] || [], i = a.indexOf(+pr[1]); if (i >= 0) a.splice(i, 1); else a.push(+pr[1]); p[pr[0]] = a; }
+    var reg = Object.assign(cfg(), { tipo: 'config', plano: p });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    planoErro = false; renderPlano();
+    salvar('config', reg).catch(function () { planoErro = true; renderPlano(); });
+  }
+  function flex() {
+    var ler = function (id) { var v = parseFloat($(id).value.replace(/[^\d,.]/g, '').replace(',', '.')); return v > 0 ? v : 0; };
+    var a = ler('#fx-a'), g = ler('#fx-g'), r = $('#fx-r'), t;
+    if (!g) t = 'Digite os dois preços da bomba.';
+    else if (!a) t = 'Com a gasolina a ' + BRL.format(g) + ', o álcool compensa até <b class="n">' + BRL.format(g * 0.7) + '</b> o litro.';
+    else {
+      var pc = N0.format(a / g * 100) + '%';
+      t = a / g <= 0.7 ? '<b>Vá de álcool.</b> Ele custa ' + pc + ' da gasolina, abaixo dos 70%.'
+        : '<b>Vá de gasolina.</b> O álcool custa ' + pc + ' da gasolina; só compensaria até <span class="n">' + BRL.format(g * 0.7) + '</span> o litro.';
+    }
+    r.className = g ? '' : 'muted'; r.innerHTML = t;
+  }
   function render() {
     var lista = itens();
-    taxa = taxaGas(lista);
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista);
+    taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderCal(lista); renderPlano();
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta();
   }
@@ -829,7 +975,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '10';
+  var VERSAO = '11';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -849,6 +995,9 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
+    if (b.dataset.plano) { mudarPlano(b.dataset.plano); return; }
+    if (b.dataset.cal) { calMes = new Date(calMes.getFullYear(), calMes.getMonth() + Number(b.dataset.cal), 1); renderCal(itens()); return; }
+    if (b.dataset.ir) { diaSel = b.dataset.ir; semana = segundaDe(deIso(diaSel)); irPara('inicio'); render(); return; }
     if (b.dataset.proj) { diasProj = (diasProj || 0) + Number(b.dataset.proj); renderMes(itens()); return; }
     if (b.dataset.menu) { menu(true); return; }
     if (b.dataset.fechamenu) { menu(false); return; }
@@ -875,6 +1024,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       apagar(b.dataset.apagar).catch(function () { b.disabled = false; b.textContent = 'Tente de novo'; });
     }
   });
+  document.addEventListener('input', function (e) { if (e.target.id === 'fx-a' || e.target.id === 'fx-g') flex(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
   $('#arquivo').addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) importar(e.target.files[0]); });
   document.addEventListener('submit', function (e) {

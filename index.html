@@ -116,6 +116,9 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .plan .ph small { display: block; color: var(--muted); font-size: 11px; }
 .pc { min-height: 38px; min-width: 0; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: #fff; font-size: 15px; font-weight: 700; }
 .pc[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.origem { display: flex; flex-direction: column; gap: 6px; }
+.origem .sub { padding-left: 12px; }
+.faixa.larga { grid-template-columns: 104px 1fr 84px; }
 .faixa { display: grid; grid-template-columns: 76px 1fr 84px; gap: 10px; align-items: center; }
 .faixa small { display: block; color: var(--muted); font-size: 12px; }
 .faixa b { text-align: right; }
@@ -173,6 +176,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       <button type="button" data-tela="inicio" aria-current="page">Início</button>
       <button type="button" data-tela="mes">Mês</button>
       <button type="button" data-tela="horas">Ganho por hora</button>
+      <button type="button" data-tela="corridas">Corridas</button>
       <button type="button" data-tela="plano">Planejar semana</button>
       <button type="button" data-tela="carro">Carro e custos</button>
       <button type="button" data-tela="conta">Conta</button>
@@ -193,8 +197,13 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
     </div>
+    <div class="tela" data-nome="corridas" hidden>
+      <section class="card" id="origem" aria-label="De onde veio o ganho"></section>
+      <section class="card" id="tipos" aria-label="Tipos de corrida"></section>
+    </div>
     <div class="tela" data-nome="plano" hidden>
       <section class="card" id="plano" aria-label="Planejar a semana"></section>
+      <section class="card" id="folga" aria-label="Quanto custa folgar"></section>
     </div>
     <div class="tela" data-nome="carro" hidden>
       <section class="card" id="carro" aria-label="Carro"></section>
@@ -491,7 +500,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
     $('#fixos').innerHTML = h;
   }
-  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Ganho por hora', plano: 'Planejar a semana', carro: 'Carro e custos', conta: 'Conta' };
+  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Ganho por hora', corridas: 'Corridas', plano: 'Planejar a semana', carro: 'Carro e custos', conta: 'Conta' };
   function menu(aberto) { $('#menu').classList.toggle('aberto', aberto); $('#fundo-menu').hidden = !aberto; }
   function irPara(nome) {
     tela = TELAS[nome] ? nome : 'inicio';
@@ -581,6 +590,75 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       'Promoções entram no valor por hora do dia, mas não nos horários. ' + (lst.length < 5 ? 'Com ' + lst.length + (lst.length === 1 ? ' dia' : ' dias') + ' de relatório, os horários ainda são só um indício.' : '') + '</p>';
     $('#horas').innerHTML = h;
   }
+  function nomeItem(n) { return /^comiss/i.test(n) ? 'Bônus de promoção da Uber' : /^valor extra/i.test(n) ? 'Gorjetas' : n; }
+  function renderCorridas(lista) {
+    // De onde veio o ganho: o detalhamento do relatório mais recente (preço, promoção, gorjetas).
+    var rels = docs.filter(function (d) { return d.tipo === 'relatorio' && Array.isArray(d.detalhe) && d.detalhe.length; })
+      .sort(function (a, b) { return String(b.de).localeCompare(String(a.de)); });
+    var h = '<h3>De onde veio o ganho</h3>';
+    if (!rels.length) h += '<p class="muted">Importe o relatório da Uber (PDF) em + Lançar. Ele separa o que veio do preço das corridas, de promoções e de gorjetas.</p>';
+    else {
+      var r = rels[0], total = Number(r.total) || 0, promo = 0;
+      h += '<p class="muted small">Relatório de ' + esc(DM.format(deIso(r.de))) + ' a ' + esc(DM.format(deIso(r.ate))) + ', total de <span class="n">' + BRL.format(total) + '</span>.</p>';
+      r.detalhe.forEach(function (d, i) {
+        var v = Number(d.valor) || 0;
+        if (d.sub) { h += '<div class="linha small muted sub"><span>' + esc(nomeItem(d.nome)) + '</span><span class="n">' + BRL.format(v) + '</span></div>'; return; }
+        if (/^promo/i.test(d.nome)) promo += v;
+        h += (i ? '</div>' : '') + '<div class="origem"><div class="linha"><span><b>' + esc(nomeItem(d.nome)) + '</b></span><span class="n"><b>' + BRL.format(v) + '</b> · ' + (total > 0 ? N0.format(v / total * 100) : 0) + '%</span></div>' +
+          '<div class="barra"><i style="width:' + (total > 0 ? Math.max(0, Math.min(100, v / total * 100)) : 0).toFixed(1) + '%"></i></div>';
+      });
+      h += '</div>';
+      if (promo > 0 && total > 0) h += '<p><b>' + N0.format(promo / total * 100) + '% do que você ganhou veio de promoção.</b> ' +
+        (ritmo ? 'Sem elas, o seu ganho por hora cairia de cerca de ' + BRL0.format(ritmo) + ' para ' + BRL0.format(ritmo * (1 - promo / total)) + '.' : '') + '</p>' +
+        '<p class="muted small">Promoção muda de uma semana para outra. Vale saber quanto do seu resultado depende dela.</p>';
+    }
+    $('#origem').innerHTML = h;
+
+    // Tipos de corrida: o quarto item de cada viagem é o nome do evento no relatório (UberX, Prioridade…).
+    var tipos = {}, gorj = { n: 0, v: 0 }, tem = false;
+    lista.forEach(function (x) {
+      if (x.tipo !== 'ganho') return;
+      x.viagens.forEach(function (t) {
+        if (!t[3]) return; tem = true;
+        if (t[1] <= t[0]) { gorj.n++; gorj.v += t[2]; return; }
+        var o = tipos[t[3]] || (tipos[t[3]] = { nome: t[3], n: 0, v: 0, min: 0 }); o.n++; o.v += t[2]; o.min += t[1] - t[0];
+      });
+    });
+    h = '<h3>Tipos de corrida</h3>';
+    if (!tem) h += '<p class="muted">' + (lista.some(function (x) { return x.viagens.length; }) ? 'Importe o relatório de novo para o app separar as corridas por tipo.' : 'Aparece depois que você importar um relatório da Uber.') + '</p>';
+    else {
+      var ts = Object.keys(tipos).map(function (k) { var o = tipos[k]; o.ph = o.min > 0 ? o.v / (o.min / 60) : 0; return o; }).sort(function (a, b) { return b.n - a.n; });
+      var mx = Math.max.apply(null, ts.map(function (o) { return o.ph; }));
+      ts.forEach(function (o) {
+        h += '<div class="faixa larga"><span>' + esc(o.nome) + '<small class="n">' + o.n + (o.n === 1 ? ' corrida' : ' corridas') + '</small></span>' +
+          '<div><div class="barra"><i style="width:' + (mx > 0 ? o.ph / mx * 100 : 0).toFixed(1) + '%"></i></div><small class="n">média de ' + BRL.format(o.v / o.n) + ' · ' + N0.format(o.min / o.n) + ' min cada</small></div>' +
+          '<b class="n">' + BRL0.format(o.ph) + '/h</b></div>';
+      });
+      if (gorj.n) h += '<p>Gorjetas: <b class="n">' + gorj.n + '</b>, somando <b class="n g">' + BRL.format(gorj.v) + '</b>.</p>';
+      h += '<p class="muted small">O valor por hora aqui conta só o tempo de cada corrida, do pedido até o fim, sem a espera entre elas. Promoções ficam de fora.</p>';
+    }
+    $('#tipos').innerHTML = h;
+  }
+  function renderFolga(lista) {
+    var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
+    var porData = {}, sem = SEM.map(function () { return { v: 0, n: 0 }; }), tot = 0, nd = 0;
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0) porData[x.data] = (porData[x.data] || 0) + x.valor; });
+    Object.keys(porData).forEach(function (k) { var w = sem[(deIso(k).getDay() + 6) % 7]; w.v += porData[k]; w.n++; tot += porData[k]; nd++; });
+    var h = '<h3>Quanto custa folgar</h3>';
+    if (!nd) { $('#folga').innerHTML = h + '<p class="muted">Aparece depois dos primeiros dias lançados.</p>'; return; }
+    var liq = taxa != null && taxa < 0.95 ? 1 - taxa : 1, geral = tot / nd * liq;
+    var comDado = sem.filter(function (w) { return w.n; }), menor = comDado.length > 1 ? Math.min.apply(null, comDado.map(function (w) { return w.v / w.n; })) : -1;
+    h += '<p>Um dia parado deixa de trazer, em média, <b class="n">' + BRL0.format(geral) + '</b>' + (taxa != null ? ' (já sem a gasolina)' : '') + '.' +
+      (fd > 0 ? ' E o carro custa <b class="n">' + BRL.format(fd) + '</b> nesse dia do mesmo jeito.' : '') + '</p>';
+    sem.forEach(function (w, k) {
+      var m = w.n ? w.v / w.n : 0;
+      h += '<div class="item"><div class="q">' + SEM[k] + '<small class="n">' + (w.n ? 'você faz em média ' + BRL0.format(m) + ' (' + w.n + (w.n === 1 ? ' dia' : ' dias') + ')' + (m === menor ? ' · o mais barato para folgar' : '') : 'sem dados ainda; usei a média geral') + '</small></div>' +
+        '<span class="v n ' + (w.n ? 'c' : 'muted') + '">−' + BRL0.format(w.n ? m * liq : geral) + '</span></div>';
+    });
+    h += '<p class="muted small">O valor à direita é o que deixa de sobrar se você folgar naquele dia' + (taxa != null ? ', já descontada a gasolina que você não gastaria' : '') + '. ' +
+      (nd < 7 ? 'Com ' + nd + (nd === 1 ? ' dia lançado' : ' dias lançados') + ', ainda é só um indício.' : '') + '</p>';
+    $('#folga').innerHTML = h;
+  }
   var calMes = null;
   function renderCal(lista) {
     var h0 = hoje(), atual = new Date(h0.getFullYear(), h0.getMonth(), 1); if (!calMes) calMes = atual;
@@ -662,7 +740,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderCal(lista); renderPlano();
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta();
   }
@@ -786,7 +864,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     paginas.forEach(function (linhas) {
       linhas.forEach(function (l) {
         var m = /(\d{1,2}) de ([a-zç]{3})\.? de (\d{4}).*?[-–]\s*(\d{1,2}) de ([a-zç]{3})\.? de (\d{4})/i.exec(l.texto);
-        if (m && !periodo) periodo = { m1: MESES[m[2].toLowerCase()], a1: +m[3], m2: MESES[m[5].toLowerCase()], a2: +m[6] };
+        if (m && !periodo) periodo = { d1: +m[1], m1: MESES[m[2].toLowerCase()], a1: +m[3], d2: +m[4], m2: MESES[m[5].toLowerCase()], a2: +m[6] };
         if (declarado == null && l.segs.length >= 2 && l.segs[0].t === 'Seus ganhos') {
           var v = valorBR(l.segs[l.segs.length - 1].t); if (!isNaN(v)) declarado = v;
         }
@@ -828,12 +906,31 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
           });
         }
         if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !/^comiss/i.test(evento))
-          (dia.viagens || (dia.viagens = [])).push([ini, /^valor extra/i.test(evento) ? ini : Math.max(ini, fim), Math.round(ganho * 100) / 100]);
+          (dia.viagens || (dia.viagens = [])).push(/^valor extra/i.test(evento) ? [ini, ini, Math.round(ganho * 100) / 100, 'Gorjeta'] : [ini, Math.max(ini, fim), Math.round(ganho * 100) / 100, evento.slice(0, 40)]);
       });
     });
     var dias = Object.keys(porDia).sort().map(function (k) { var x = porDia[k]; x.valor = Math.round(x.valor * 100) / 100; return x; });
     var total = Math.round(dias.reduce(function (t, x) { return t + x.valor; }, 0) * 100) / 100;
-    return { dias: dias, total: total, declarado: declarado };
+    // Detalhamento de "Seus ganhos": linhas principais (Preço, Promoção…) e, mais recuadas, as partes de cada uma.
+    var detalhe = [];
+    paginas.forEach(function (linhas) {
+      var i0 = -1; linhas.forEach(function (l, i) { if (i0 < 0 && /^Detalhamento de Seus ganhos$/i.test(l.segs[0].t)) i0 = i; });
+      if (i0 < 0 || detalhe.length) return;
+      for (var i = i0 + 1; i < linhas.length; i++) {
+        var l = linhas[i]; if (l.segs[0].t === 'Seus ganhos') break;
+        if (l.segs.length < 2) continue;
+        var v = valorBR(l.segs[l.segs.length - 1].t); if (isNaN(v)) continue;
+        detalhe.push({ nome: l.segs.slice(0, -1).map(function (s) { return s.t; }).join(' ').slice(0, 90), valor: v, x: l.segs[0].x });
+      }
+    });
+    if (detalhe.length) {
+      var x0 = Math.min.apply(null, detalhe.map(function (d) { return d.x; })), topo = 0;
+      detalhe.forEach(function (d) { d.sub = d.x > x0 + 4; delete d.x; if (!d.sub) topo += d.valor; });
+      if (declarado == null || Math.abs(topo - declarado) > 0.011) detalhe = [];
+    }
+    var dois = function (n) { return String(n).padStart(2, '0'); };
+    return { dias: dias, total: total, declarado: declarado, detalhe: detalhe,
+      de: periodo.a1 + '-' + dois(periodo.m1 + 1) + '-' + dois(periodo.d1), ate: periodo.a2 + '-' + dois(periodo.m2 + 1) + '-' + dois(periodo.d2) };
   }
   /* RELATORIO-FIM */
 
@@ -875,6 +972,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         for (var j = 0; j < velhos.length; j++) await remover(velhos[j].id);
         await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio', viagens: d.viagens || [] });
       }
+      if (previa.detalhe.length) await salvar('rel-' + previa.de, { tipo: 'relatorio', de: previa.de, ate: previa.ate, total: previa.declarado, detalhe: previa.detalhe });
       diaSel = previa.dias[previa.dias.length - 1].data; semana = segundaDe(deIso(diaSel));
       previa = null; fechar(); render();
     } catch (e) { b.disabled = false; $('#i-erro').textContent = 'Não salvou tudo. Confira a internet e toque de novo.'; render(); }
@@ -975,7 +1073,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '11';
+  var VERSAO = '12';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -2,14 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1F4FD8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B1F27">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lucro Uber">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Lucro Uber</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
 :root {
   /* Estilo carteira, tema claro único. Layout: saldo da semana em cima, dias em fila,
@@ -174,11 +177,92 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
   #app { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px 24px; align-items: start; }
   #app > * { grid-column: 2; }
   #menu { position: sticky; top: 16px; bottom: auto; grid-column: 1; grid-row: 1 / span 6; width: auto; max-width: none; transform: none; box-shadow: none; border-radius: 18px; }
-  .barra-topo button, .fundo-menu { display: none !important; }
+  .barra-topo button { display: none !important; }
 }
 .rodape { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
 #entrar input { font-size: 18px; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) { .barra i { transition: width .35s ease; } }
+
+/* ===== Identidade: letras de placa de estrada (Barlow), topo cor de asfalto, amarelo de faixa só para "onde estou" e "lançar". ===== */
+:root {
+  --bg: #FFFFFF; --card: #FFFFFF; --ink: #1B1F27; --muted: #667080; --line: #E6E8EC; --nevoa: #F2F3F5;
+  --accent: #1457D9; --gasto: #B84E08; --faixa: #FFC83D;
+  --font: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --num: 'Barlow Semi Condensed', 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+}
+body { background: var(--bg); font-family: var(--font); }
+main { padding: 0 16px calc(130px + env(safe-area-inset-bottom)); gap: 0; }
+#app, .tela { gap: 0; }
+.tela .card { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 22px 0; gap: 14px; }
+.tela .card:first-child { border-top: 0; }
+h3 { font: 600 18px/1.2 var(--num); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.cab h2 { font: 600 23px/1.15 var(--num); letter-spacing: 0; }
+.barra-topo { padding: 20px 0 4px; justify-content: space-between; }
+.barra-topo h1 { font: 600 32px/1.1 var(--num); letter-spacing: -.01em; }
+.ic, .barra-topo .ic { width: 44px; height: 44px; border-radius: 22px; border: 0; padding: 0; background: var(--nevoa); color: var(--ink); display: grid; place-items: center; }
+.ic svg, #menu svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#app[data-t="inicio"] .barra-topo { display: none; }
+.grade b, .trio b { font: 600 25px/1.15 var(--num); letter-spacing: 0; }
+.grade span, .trio span { font-size: 13.5px; }
+.faixa b, .passo b, .fecha { font-family: var(--num); font-size: 20px; font-weight: 600; }
+.item .v { font: 600 18px var(--num); }
+input[type="text"], input[type="date"], input[type="email"], input[type="password"] { background: var(--nevoa); border-color: transparent; font-family: var(--num); }
+.barra, .cd, .pc { background: var(--nevoa); }
+.pc { border-color: transparent; }
+.link { border-color: var(--line); color: var(--ink); font-weight: 500; }
+/* O formulário de lançar sobe como uma folha por cima da tela, em qualquer tela. */
+#painel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 90vh; overflow-y: auto; border: 0; border-radius: 24px 24px 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); box-shadow: 0 -16px 48px rgba(27, 31, 39, .22); }
+.fundo-menu { z-index: 25; background: rgba(27, 31, 39, .5); }
+.saldo + .card { border-top: 0; }
+@media (prefers-reduced-motion: no-preference) { #painel:not([hidden]) { animation: sobe .22s ease-out; } }
+@keyframes sobe { from { transform: translateY(24px); opacity: 0; } }
+#entrar { margin-top: 48px; border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.rodape { padding: 20px 0 0; }
+.e-ganho { background: var(--ink); }
+.acoes .ok { background: var(--ink); }
+
+.saldo { background: var(--ink); color: #fff; margin: 0 -16px; border-radius: 0 0 26px 26px; padding: calc(12px + env(safe-area-inset-top)) 20px 18px; gap: 0; }
+.topo-h { display: flex; justify-content: space-between; align-items: center; }
+.marca-h { font: 600 18px var(--num); letter-spacing: .01em; }
+.saldo .ic { background: rgba(255, 255, 255, .12); color: #fff; }
+.saldo .nav { margin: 18px 0 0; font-size: 15px; gap: 8px; color: rgba(255, 255, 255, .72); }
+.saldo .nav span { flex: 1; }
+.saldo .nav b { color: #fff; font-weight: 600; }
+.saldo .nav button { width: 36px; height: 36px; border-radius: 18px; background: rgba(255, 255, 255, .12); font-size: 19px; }
+.saldo .rot { font-size: 14px; opacity: .72; margin-top: 16px; }
+.saldo b.valor { font: 700 clamp(54px, 17vw, 70px)/1 var(--num); letter-spacing: -.01em; }
+.saldo .par { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin-top: 14px; font: 600 19px var(--num); }
+.saldo .par small { display: block; font: 400 13px var(--font); opacity: .68; }
+.saldo .dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .14); }
+.saldo .dias button { background: none; border: 0; border-radius: 8px; padding: 0 0 2px; min-height: 0; color: rgba(255, 255, 255, .62); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.saldo .dias em { font: 600 14px var(--num); font-style: normal; color: #fff; min-height: 17px; }
+.saldo .dias .col { height: 52px; width: 100%; display: flex; align-items: flex-end; }
+.saldo .dias .col i { display: block; width: 100%; min-height: 3px; border-radius: 5px 5px 2px 2px; background: rgba(255, 255, 255, .26); }
+.saldo .dias button[aria-pressed="true"] { background: none; color: #fff; font-weight: 600; }
+.saldo .dias button[aria-pressed="true"] .col i { background: var(--faixa); }
+.saldo button:focus-visible { outline-color: #fff; }
+
+#menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; transition: none; flex-direction: row; gap: 0; padding: 7px 6px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); box-shadow: none; z-index: 20; }
+#menu .marca, #menu .so-desk { display: none; }
+#menu button { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; min-height: 54px; border-radius: 10px; font-size: 12px; font-weight: 500; text-align: center; color: var(--muted); }
+#menu button[aria-current="page"] { background: none; color: var(--ink); font-weight: 600; }
+#menu button[aria-current="page"]::before { content: ''; position: absolute; top: -8px; left: 50%; width: 28px; margin-left: -14px; height: 3px; border-radius: 2px; background: var(--faixa); }
+.fab { position: fixed; right: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 21; width: 60px; height: 60px; border-radius: 30px; border: 0; padding: 0 0 4px; background: var(--faixa); color: var(--ink); font: 500 36px/1 var(--num); box-shadow: 0 6px 18px rgba(27, 31, 39, .24); }
+@media (min-width: 820px) {
+  main { max-width: 880px; padding: 20px 24px 60px; }
+  #app { gap: 0 32px; }
+  #menu { position: sticky; top: 20px; left: auto; right: auto; bottom: auto; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; grid-column: 1; grid-row: 1 / span 6; }
+  #menu .marca { display: block; font: 600 20px var(--num); }
+  #menu .so-desk { display: flex; }
+  #menu button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; min-height: 46px; font-size: 16px; }
+  #menu button[aria-current="page"] { background: var(--nevoa); }
+  #menu button[aria-current="page"]::before { display: none; }
+  .saldo { margin: 0; border-radius: 22px; padding-top: 16px; }
+  .saldo .topo-h { display: none; }
+  .saldo .nav { margin-top: 0; }
+  .fab { right: 32px; bottom: 32px; }
+  #painel { left: 50%; right: auto; bottom: 24px; width: 480px; margin-left: -240px; border-radius: 24px; padding-bottom: 22px; }
+}
 </style>
 </head>
 <body>
@@ -193,33 +277,31 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
       <div class="acoes"><button type="submit" class="ok" id="l-ok">Entrar</button><button type="button" id="l-criar" data-criar="1">Criar conta</button></div>
     </form>
   </section>
-  <div id="app">
+  <div id="app" data-t="inicio">
     <header class="barra-topo">
-      <button type="button" id="abre-menu" data-menu="1" aria-label="Abrir menu" aria-controls="menu"><span class="hamb" aria-hidden="true"></span></button>
       <h1 id="titulo-tela">Início</h1>
+      <button type="button" class="ic" data-tela="conta" aria-label="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg></button>
     </header>
-    <button type="button" class="fundo-menu" id="fundo-menu" data-fechamenu="1" aria-label="Fechar menu" hidden></button>
-    <nav id="menu" aria-label="Menu">
+    <button type="button" class="fundo-menu" id="fundo-menu" data-fechamenu="1" aria-label="Fechar" hidden></button>
+    <nav id="menu" aria-label="Telas">
       <div class="marca">Lucro Uber</div>
-      <button type="button" data-tela="inicio" aria-current="page">Início</button>
-      <button type="button" data-tela="mes">Mês</button>
-      <button type="button" data-tela="horas">Desempenho</button>
-      <button type="button" data-tela="plano">Planejar</button>
-      <button type="button" data-tela="carro">Carro</button>
-      <button type="button" data-tela="conta">Conta</button>
-      <button type="button" class="menu-lancar" data-lancar="1">+ Lançar</button>
+      <button type="button" data-tela="inicio" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+      <button type="button" data-tela="mes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span>Mês</span></button>
+      <button type="button" data-tela="horas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Desempenho</span></button>
+      <button type="button" data-tela="plano"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Planejar</span></button>
+      <button type="button" data-tela="carro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.6-5.2A2 2 0 0 1 8.5 9.4h7a2 2 0 0 1 1.9 1.4L19 16M4 16h16v3H4zM7.5 19v1.5M16.5 19v1.5"/></svg><span>Carro</span></button>
+      <button type="button" class="so-desk" data-tela="conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg><span>Conta</span></button>
     </nav>
+    <button type="button" class="fab" data-lancar="1" aria-label="Lançar ganho ou gasto">+</button>
     <input type="file" id="arquivo" accept="application/pdf,.pdf" hidden>
     <section class="card" id="painel" hidden></section>
     <div class="tela" data-nome="inicio">
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
-      <div class="dias" id="dias" role="group" aria-label="Dias da semana"></div>
-      <button type="button" class="lancar" data-lancar="1">+ Lançar</button>
       <section class="card" id="dia" aria-label="Dia escolhido"></section>
     </div>
     <div class="tela" data-nome="mes" hidden>
-      <section class="card" id="mes" aria-label="Mês"></section>
       <section class="card" id="calendario" aria-label="Calendário do mês"></section>
+      <section class="card" id="mes" aria-label="Resumo do mês"></section>
     </div>
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
@@ -390,21 +472,23 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
     return { km: dk, kml: l > 0 ? dk / l : null, custoKm: v / dk, lucroKm: (s.ganho - s.gasto) / dk - v / dk };
   }
 
+  var IC_CONTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg>';
   function renderSaldo(lista) {
     var fim = mais(semana, 6), s = soma(lista, iso(semana), iso(fim)), atual = iso(semana) === iso(segundaDe(new Date()));
-    $('#saldo').innerHTML =
-      '<div class="nav"><button type="button" data-semana="-1" aria-label="Semana anterior">‹</button>' +
-      '<span>' + (atual ? 'Esta semana · ' : '') + esc(DM.format(semana)) + ' a ' + esc(DM.format(fim)) + '</span>' +
+    var xs = [], max = 0, i;
+    for (i = 0; i < 7; i++) { var d = iso(mais(semana, i)), g = soma(lista, d, d).ganho; xs.push({ d: d, g: g }); if (g > max) max = g; }
+    var h = '<div class="topo-h"><span class="marca-h">Lucro Uber</span><button type="button" class="ic" data-tela="conta" aria-label="Conta">' + IC_CONTA + '</button></div>' +
+      '<div class="nav"><span><b>' + (atual ? 'Esta semana' : 'Semana') + '</b> ' + esc(DM.format(semana)) + ' a ' + esc(DM.format(fim)) + '</span>' +
+      '<button type="button" data-semana="-1" aria-label="Semana anterior">‹</button>' +
       '<button type="button" data-semana="1" aria-label="Próxima semana"' + (atual ? ' disabled' : '') + '>›</button></div>' +
       '<span class="rot">' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b class="valor n">' + reais(s.sobrou) + '</b>' +
-      '<div class="par n"><span>Ganhei ' + BRL.format(s.ganho) + '</span><span>Gastei ' + BRL.format(s.gastei) + '</span><span>Margem ' + s.margem + '</span></div>';
-    var h = '';
-    for (var i = 0; i < 7; i++) {
-      var d = iso(mais(semana, i)), x = soma(lista, d, d);
-      h += '<button type="button" data-dia="' + d + '" aria-pressed="' + (d === diaSel) + '">' + SEMC[i] +
-        '<b class="n">' + (x.ganho > 0 ? N0.format(x.ganho) : x.pago + x.gasto > 0 ? '−' + N0.format(x.pago + x.gasto) : '–') + '</b></button>';
-    }
-    $('#dias').innerHTML = h;
+      '<div class="par n"><span><small>ganhei</small>' + BRL.format(s.ganho) + '</span><span><small>gastei</small>' + BRL.format(s.gastei) + '</span><span><small>margem</small>' + s.margem + '</span></div>' +
+      '<div class="dias" id="dias" role="group" aria-label="Dias da semana">';
+    xs.forEach(function (x, k) {
+      h += '<button type="button" data-dia="' + x.d + '" aria-pressed="' + (x.d === diaSel) + '" aria-label="' + SEM[k] + (x.g > 0 ? ', ganhou ' + BRL0.format(x.g) : ', sem ganhos') + '">' +
+        '<em class="n">' + (x.g > 0 ? N0.format(x.g) : '') + '</em><span class="col"><i style="height:' + (x.g > 0 ? Math.max(8, x.g / max * 100).toFixed(0) : 0) + '%"></i></span><span>' + SEMC[k] + '</span></button>';
+    });
+    $('#saldo').innerHTML = h + '</div>';
   }
 
   function renderDia(lista) {
@@ -448,24 +532,19 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
   function renderMes(lista) {
     var h = hoje(), ini = new Date(h.getFullYear(), h.getMonth(), 1), fim = new Date(h.getFullYear(), h.getMonth() + 1, 0);
     var de = iso(ini), ate = iso(fim), hojeIso = iso(h), s = soma(lista, de, ate);
-    var html = '<h3>' + esc(maiuscula(MES.format(h))) + '</h3><div class="grade n">' +
+    var html = '<h3>Resumo do mês</h3><div class="grade n">' +
       '<div><span>' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b>' + reais(s.sobrou) + '</b></div>' +
       '<div><span>Margem</span><b>' + s.margem + '</b></div>' +
       '<div><span>Ganhei</span><b class="g">' + BRL.format(s.ganho) + '</b></div>' +
       '<div><span>Gastei</span><b class="c">' + BRL.format(s.gastei) + '</b></div></div>';
 
-    // Ponto de equilíbrio do mês: o que já entrou (depois da gasolina e dos outros gastos) contra os custos fixos do mês inteiro.
-    var fMes = custoFixo(de, ate, true), contrib = s.ganho - s.gasolina - s.gasto;
+    // Um bloco só até o fim do mês: quanto do carro já está pago e como o mês deve fechar.
+    var fMes = custoFixo(de, ate, true), contrib = s.ganho - s.gasolina - s.gasto, bloco = '';
     if (fMes > 0) {
       var p = Math.max(0, Math.min(1, contrib / fMes));
-      html += '<div class="bloco"><h3>Carro do mês</h3>' +
-        '<div class="linha n"><span><b>' + BRL0.format(Math.max(0, contrib)) + '</b> de ' + BRL0.format(fMes) + '</span><span>' + N0.format(p * 100) + '%</span></div>' +
-        '<div class="barra"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
-        '<p class="small">' + (contrib >= fMes ? 'Os custos fixos do mês já estão pagos. O que entrar agora é lucro.'
-          : 'Faltam ' + BRL0.format(fMes - contrib) + ' para pagar os custos fixos do mês. Depois disso é lucro.') + '</p></div>';
+      bloco += '<div><div class="linha"><span>Carro do mês já pago</span><span class="n"><b>' + BRL0.format(Math.max(0, contrib)) + '</b> de ' + BRL0.format(fMes) + '</span></div>' +
+        '<div class="barra" style="margin-top:8px"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div></div>';
     }
-
-    // Projeção: média por dia rodado, aplicada aos dias que você ainda pretende rodar.
     var dias = {}; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0 && x.data >= de && x.data <= hojeIso) dias[x.data] = 1; });
     var rodados = Object.keys(dias).sort(), n = rodados.length, restantes = Math.round((fim - h) / 864e5);
     if (n > 0 && restantes > 0) {
@@ -476,20 +555,18 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
       if (mm > 0) {
         var falta = mm + fMes - contrib, nec = porDiaR > 0 ? Math.ceil(falta / porDiaR) : Infinity;
         alvo = falta <= 0 ? 'Você já garantiu os ' + BRL0.format(mm) + ' que queria no mês.'
-          : nec <= restantes ? 'Para sobrar ' + BRL0.format(mm) + ', você precisa rodar <b>' + nec + '</b> dos ' + restantes + ' dias que faltam.'
-          : 'Para sobrar ' + BRL0.format(mm) + ' não basta rodar os ' + restantes + ' dias que faltam nesse ritmo: seria preciso ganhar cerca de ' +
-            BRL0.format(falta / restantes / (taxa != null && taxa < 0.95 ? 1 - taxa : 1)) + ' por dia.';
+          : nec <= restantes ? 'Para sobrar ' + BRL0.format(mm) + ', rode <b>' + nec + '</b> dos ' + restantes + ' dias que faltam.'
+          : 'Para sobrar ' + BRL0.format(mm) + ', seria preciso ganhar cerca de ' + BRL0.format(falta / restantes / (taxa != null && taxa < 0.95 ? 1 - taxa : 1)) + ' por dia até o fim do mês.';
       }
-      html += '<div class="bloco"><h3>Projeção do mês</h3>' +
-        '<p>Você faz em média <b class="n">' + BRL0.format(s.ganho / n) + '</b> por dia rodado.</p>' +
-        '<div class="linha"><span>Dias que vou rodar até ' + esc(DM.format(fim)) + '</span><span class="passo">' +
+      bloco += '<div class="linha"><span>Dias que ainda vou rodar</span><span class="passo">' +
         '<button type="button" data-proj="-1" aria-label="Menos um dia">−</button><b class="n">' + diasProj + '</b>' +
         '<button type="button" data-proj="1" aria-label="Mais um dia">+</button></span></div>' +
-        '<p>Assim o mês fecha com <b class="n ' + (proj < 0 ? 'c' : 'g') + '">' + reais(Math.round(proj)) .replace(',00', '') + '</b> de ' + (proj < 0 ? 'falta' : 'sobra') + ', já descontados gasolina e custos fixos.</p>' +
-        (alvo ? '<p>' + alvo + '</p>' : '') +
-        (n < 5 ? '<p class="muted small">Conta feita com ' + n + (n === 1 ? ' dia rodado' : ' dias rodados') + '; fica mais confiável com mais dias.</p>' : '') +
-        '<div><button type="button" class="link" data-novo="metames">' + (mm > 0 ? 'Mudar quanto quero que sobre' : 'Definir quanto quero que sobre no mês') + '</button></div></div>';
+        '<div class="linha"><span>O mês deve fechar com</span><b class="n fecha ' + (proj < 0 ? 'c' : 'g') + '">' + (proj < 0 ? '−' : '') + BRL0.format(Math.abs(proj)) + '</b></div>' +
+        (alvo ? '<p class="small">' + alvo + '</p>' : '') +
+        '<p class="muted small">Previsão pela sua média por dia rodado (' + BRL0.format(s.ganho / n) + '), já descontados gasolina e custos fixos.' + (n < 5 ? ' Feita com ' + n + (n === 1 ? ' dia rodado' : ' dias rodados') + '; fica mais confiável com mais dias.' : '') + '</p>' +
+        '<div><button type="button" class="link" data-novo="metames">' + (mm > 0 ? 'Quero que sobre ' + BRL0.format(mm) : 'Definir quanto quero que sobre') + '</button></div>';
     }
+    if (bloco) html += '<div class="bloco"><h3>Até o fim do mês</h3>' + bloco + '</div>';
     $('#mes').innerHTML = html;
   }
 
@@ -524,12 +601,13 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
     $('#fixos').innerHTML = h;
   }
   var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Desempenho', plano: 'Planejar', carro: 'Carro', conta: 'Conta' };
-  function menu(aberto) { $('#menu').classList.toggle('aberto', aberto); $('#fundo-menu').hidden = !aberto; }
+  function menu() {}
   function irPara(nome) {
     tela = TELAS[nome] ? nome : 'inicio';
     document.querySelectorAll('.tela').forEach(function (t) { t.hidden = t.dataset.nome !== tela; });
     document.querySelectorAll('#menu [data-tela]').forEach(function (b) { if (b.dataset.tela === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    $('#titulo-tela').textContent = TELAS[tela];
+    $('#titulo-tela').textContent = TELAS[tela]; $('#app').dataset.t = tela;
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = tela === 'inicio' ? '#1B1F27' : '#FFFFFF';
     menu(false); window.scrollTo(0, 0);
   }
   function renderConta() {
@@ -775,7 +853,7 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
   }
 
   /* ---------- lançar ---------- */
-  function mostrar(html) { var p = $('#painel'); p.innerHTML = html; p.hidden = false; p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  function mostrar(html) { var p = $('#painel'); p.innerHTML = html; p.hidden = false; p.scrollTop = 0; $('#fundo-menu').hidden = false; }
   function escolher() {
     tipoForm = null;
     mostrar('<h2 style="font-size:17px">O que você quer lançar?</h2><div class="escolha">' +
@@ -816,7 +894,7 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
     $('#f-valor').focus({ preventScroll: true });
   }
-  function fechar() { var p = $('#painel'); p.hidden = true; p.innerHTML = ''; tipoForm = null; }
+  function fechar() { var p = $('#painel'); p.hidden = true; p.innerHTML = ''; tipoForm = null; $('#fundo-menu').hidden = true; }
 
   async function enviar(e) {
     e.preventDefault();
@@ -1102,7 +1180,7 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '13';
+  var VERSAO = '14';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1128,9 +1206,9 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
     if (b.dataset.ir) { diaSel = b.dataset.ir; semana = segundaDe(deIso(diaSel)); irPara('inicio'); render(); return; }
     if (b.dataset.proj) { diasProj = (diasProj || 0) + Number(b.dataset.proj); renderMes(itens()); return; }
     if (b.dataset.menu) { menu(true); return; }
-    if (b.dataset.fechamenu) { menu(false); return; }
+    if (b.dataset.fechamenu) { fechar(); return; }
     if (b.dataset.tela) { fechar(); irPara(b.dataset.tela); return; }
-    if (b.dataset.lancar) { if (tela !== 'inicio') irPara('inicio'); menu(false); escolher(); return; }
+    if (b.dataset.lancar) { escolher(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }
     if (b.dataset.novo) { abrir(b.dataset.novo); return; }
@@ -1153,7 +1231,7 @@ h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
     }
   });
   document.addEventListener('input', function (e) { if (e.target.id === 'fx-a' || e.target.id === 'fx-g') flex(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#painel').hidden) fechar(); });
   $('#arquivo').addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) importar(e.target.files[0]); });
   document.addEventListener('submit', function (e) {
     if (e.target.id === 'form') enviar(e);

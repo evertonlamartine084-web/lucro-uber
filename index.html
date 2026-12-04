@@ -98,6 +98,10 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .grade span { display: block; font-size: 13px; color: var(--muted); }
 .grade b { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.bloco { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.passo { display: flex; align-items: center; gap: 10px; }
+.passo button { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; }
+.passo b { min-width: 28px; text-align: center; font-size: 18px; }
 #status { font-size: 12px; color: var(--muted); }
 #app { display: flex; flex-direction: column; gap: 14px; }
 .rodape { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -180,6 +184,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     return out.sort(function (a, b) { return b.data.localeCompare(a.data) || String(b.id).localeCompare(String(a.id)); });
   }
   // Meta diária e bruta: compara com o que foi ganho no dia, sem descontar gastos.
+  function cfg() { var c = docs.filter(function (d) { return d.id === 'config'; })[0] || {}, o = Object.assign({}, c); delete o.id; return o; }
   function meta() { var c = docs.filter(function (d) { return d.id === 'config'; })[0]; return c && c.metaDia > 0 ? Number(c.metaDia) : 0; }
   // Taxa de gasolina: reais de gasolina por real ganho, medida entre o primeiro e o último abastecimento.
   // O primeiro tanque fica de fora: ele repôs o que foi gasto antes de começar a anotar.
@@ -196,8 +201,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   // contado em todos os dias (rodando ou não) a partir de 'desde' e até hoje.
   function fixos() { return docs.filter(function (d) { return d.tipo === 'fixo' && Number(d.valor) > 0; }); }
   function porDia(f) { return f.periodo === 'ano' ? Number(f.valor) / 365 : Number(f.valor) * 12 / 365; }
-  function custoFixo(de, ate) {
-    var fim = iso(hoje()), total = 0; if (ate < fim) fim = ate;
+  function custoFixo(de, ate, inteiro) {
+    var fim = inteiro ? ate : iso(hoje()), total = 0; if (ate < fim) fim = ate;
     fixos().forEach(function (f) {
       var ini = String(f.desde || '0000-00-00').slice(0, 10); if (de > ini) ini = de;
       if (ini.charAt(0) === '0' || ini > fim) return;
@@ -254,6 +259,12 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         '<div class="barra" style="margin-top:8px"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
         '<p class="muted small" style="margin-top:6px">' + (s.ganho >= m ? 'Meta batida.' : 'Faltam ' + BRL0.format(m - s.ganho) + ' para a meta do dia.') + '</p></div>';
     }
+    var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
+    if (fd > 0) {
+      var emp = fd / (taxa != null && taxa < 0.95 ? 1 - taxa : 1);
+      h += '<p class="small"><b>Ponto de equilíbrio: ' + BRL0.format(emp) + '.</b> <span class="muted">É quanto você precisa ganhar no dia para pagar o carro' + (taxa != null ? ' e a gasolina' : '') + '. ' +
+        (s.ganho >= emp ? 'Já passou; o resto é lucro.' : 'Faltam ' + BRL0.format(emp - s.ganho) + '.') + '</span></p>';
+    }
     if (!doDia.length) h += '<p class="muted">Nada lançado neste dia.</p>';
     doDia.forEach(function (x) {
       var g = x.tipo === 'ganho', nome = g ? 'Ganhei' : x.tipo === 'gasolina' ? 'Gasolina' : (x.cat || 'Outro gasto');
@@ -272,14 +283,53 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     $('#dia').innerHTML = h;
   }
 
+  var diasProj = null;
   function renderMes(lista) {
     var h = hoje(), ini = new Date(h.getFullYear(), h.getMonth(), 1), fim = new Date(h.getFullYear(), h.getMonth() + 1, 0);
-    var s = soma(lista, iso(ini), iso(fim));
-    $('#mes').innerHTML = '<h3>' + esc(maiuscula(MES.format(h))) + '</h3><div class="grade n">' +
+    var de = iso(ini), ate = iso(fim), hojeIso = iso(h), s = soma(lista, de, ate);
+    var html = '<h3>' + esc(maiuscula(MES.format(h))) + '</h3><div class="grade n">' +
       '<div><span>' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b>' + reais(s.sobrou) + '</b></div>' +
       '<div><span>Margem</span><b>' + s.margem + '</b></div>' +
       '<div><span>Ganhei</span><b class="g">' + BRL.format(s.ganho) + '</b></div>' +
       '<div><span>Gastei</span><b class="c">' + BRL.format(s.gastei) + '</b></div></div>';
+
+    // Ponto de equilíbrio do mês: o que já entrou (depois da gasolina e dos outros gastos) contra os custos fixos do mês inteiro.
+    var fMes = custoFixo(de, ate, true), contrib = s.ganho - s.gasolina - s.gasto;
+    if (fMes > 0) {
+      var p = Math.max(0, Math.min(1, contrib / fMes));
+      html += '<div class="bloco"><h3>Carro do mês</h3>' +
+        '<div class="linha n"><span><b>' + BRL0.format(Math.max(0, contrib)) + '</b> de ' + BRL0.format(fMes) + '</span><span>' + N0.format(p * 100) + '%</span></div>' +
+        '<div class="barra"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
+        '<p class="muted small">' + (contrib >= fMes ? 'Os custos fixos do mês já estão pagos. O que entrar agora é lucro.'
+          : 'Faltam ' + BRL0.format(fMes - contrib) + ' para pagar os custos fixos do mês. Depois disso é lucro.') + '</p></div>';
+    }
+
+    // Projeção: média por dia rodado, aplicada aos dias que você ainda pretende rodar.
+    var dias = {}; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0 && x.data >= de && x.data <= hojeIso) dias[x.data] = 1; });
+    var rodados = Object.keys(dias).sort(), n = rodados.length, restantes = Math.round((fim - h) / 864e5);
+    if (n > 0 && restantes > 0) {
+      var porDiaR = contrib / n, decorridos = Math.round((h - deIso(rodados[0])) / 864e5) + 1;
+      if (diasProj == null) diasProj = Math.round(restantes * Math.min(1, n / decorridos));
+      diasProj = Math.max(0, Math.min(restantes, diasProj));
+      var proj = contrib + diasProj * porDiaR - fMes, mm = Number(cfg().metaMes) || 0, alvo = '';
+      if (mm > 0) {
+        var falta = mm + fMes - contrib, nec = porDiaR > 0 ? Math.ceil(falta / porDiaR) : Infinity;
+        alvo = falta <= 0 ? 'Você já garantiu os ' + BRL0.format(mm) + ' que queria no mês.'
+          : nec <= restantes ? 'Para sobrar ' + BRL0.format(mm) + ', você precisa rodar <b>' + nec + '</b> dos ' + restantes + ' dias que faltam.'
+          : 'Para sobrar ' + BRL0.format(mm) + ' não basta rodar os ' + restantes + ' dias que faltam nesse ritmo: seria preciso ganhar cerca de ' +
+            BRL0.format(falta / restantes / (taxa != null && taxa < 0.95 ? 1 - taxa : 1)) + ' por dia.';
+      }
+      html += '<div class="bloco"><h3>Projeção do mês</h3>' +
+        '<p>Você faz em média <b class="n">' + BRL0.format(s.ganho / n) + '</b> por dia rodado.</p>' +
+        '<div class="linha"><span>Dias que vou rodar até ' + esc(DM.format(fim)) + '</span><span class="passo">' +
+        '<button type="button" data-proj="-1" aria-label="Menos um dia">−</button><b class="n">' + diasProj + '</b>' +
+        '<button type="button" data-proj="1" aria-label="Mais um dia">+</button></span></div>' +
+        '<p>Assim o mês fecha com <b class="n ' + (proj < 0 ? 'c' : 'g') + '">' + reais(Math.round(proj)) .replace(',00', '') + '</b> de ' + (proj < 0 ? 'falta' : 'sobra') + ', já descontados gasolina e custos fixos.</p>' +
+        (alvo ? '<p>' + alvo + '</p>' : '') +
+        (n < 5 ? '<p class="muted small">Conta feita com ' + n + (n === 1 ? ' dia rodado' : ' dias rodados') + '; fica mais confiável com mais dias.</p>' : '') +
+        '<div><button type="button" class="link" data-novo="metames">' + (mm > 0 ? 'Mudar quanto quero que sobre' : 'Definir quanto quero que sobre no mês') + '</button></div></div>';
+    }
+    $('#mes').innerHTML = html;
   }
 
   function renderCarro(lista) {
@@ -355,6 +405,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         '</div></div>' + campo('f-valor', 'Valor (R$)') + '<div class="campo">Esse valor é<div class="chips">' +
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
+    } else if (tipo === 'metames') { t = 'Meta do mês'; corpo = campo('f-valor', 'Quanto você quer que sobre no mês (R$)', '(depois de gasolina e custos fixos)', cfg().metaMes ? String(cfg().metaMes) : '');
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
     mostrar('<h2 style="font-size:17px">' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
@@ -370,7 +421,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     erro.textContent = '';
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
-    if (tipoForm === 'meta') { id = 'config'; reg = { tipo: 'config', metaDia: valor }; }
+    if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
+    else if (tipoForm === 'metames') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaMes: valor }); }
     else if (tipoForm === 'fixo') {
       var nm = document.querySelector('input[name="f-nome"]:checked'), per = document.querySelector('input[name="f-per"]:checked');
       var datas = itens().map(function (x) { return x.data; }).sort();
@@ -611,7 +663,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '7';
+  var VERSAO = '8';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -631,6 +683,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
+    if (b.dataset.proj) { diasProj = (diasProj || 0) + Number(b.dataset.proj); renderMes(itens()); return; }
     if (b.dataset.lancar) { escolher(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }

@@ -126,6 +126,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   <section class="card" id="dia" aria-label="Dia escolhido"></section>
   <section class="card" id="mes" aria-label="Mês"></section>
   <section class="card" id="carro" aria-label="Carro"></section>
+  <section class="card" id="fixos" aria-label="Custos fixos"></section>
   </div>
   <div class="rodape"><span id="status" role="status">Carregando…</span><button type="button" class="link" id="sair" data-sair="1" hidden>Sair</button></div>
 </main>
@@ -144,6 +145,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   var MES = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
   var SEM = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
   var CATS = ['Manutenção', 'Lavagem', 'Aluguel ou parcela', 'Comida', 'Outro'];
+  var FIXOS = ['Seguro', 'Parcela ou aluguel', 'IPVA', 'Celular e internet', 'Outro'];
   var LOCAL_KEY = 'lucro-uber-v2';
   var docs = [], col = null, sb = null, usuario = null, modo = 'carregando', tipoForm = null;
   var SB_URL = 'https://djkwzknkixbrkwrfnsjj.supabase.co', SB_KEY = 'sb_publishable_2Kt8GyrHDSlO_t5S4Pc-GQ_zG456oVV'; // chave pública; o acesso é limitado por usuário no banco
@@ -190,12 +192,26 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data >= de && x.data <= ate) ganhos += x.valor; });
     return ganhos > 0 && custo > 0 ? custo / ganhos : null;
   }
+  // Custos fixos: {nome, valor, periodo: 'mes' | 'ano', desde}. Cada um vira um valor por dia,
+  // contado em todos os dias (rodando ou não) a partir de 'desde' e até hoje.
+  function fixos() { return docs.filter(function (d) { return d.tipo === 'fixo' && Number(d.valor) > 0; }); }
+  function porDia(f) { return f.periodo === 'ano' ? Number(f.valor) / 365 : Number(f.valor) * 12 / 365; }
+  function custoFixo(de, ate) {
+    var fim = iso(hoje()), total = 0; if (ate < fim) fim = ate;
+    fixos().forEach(function (f) {
+      var ini = String(f.desde || '0000-00-00').slice(0, 10); if (de > ini) ini = de;
+      if (ini.charAt(0) === '0' || ini > fim) return;
+      total += (Math.round((deIso(fim) - deIso(ini)) / 864e5) + 1) * porDia(f);
+    });
+    return total;
+  }
   function soma(lista, de, ate) {
     var r = { ganho: 0, gasolina: 0, gasto: 0 };
     lista.forEach(function (x) { if (x.data >= de && x.data <= ate) r[x.tipo] += x.valor; });
     r.pago = r.gasolina;                                   // o que saiu do bolso no posto
     if (taxa != null) r.gasolina = r.ganho * taxa;         // o que foi consumido, pela taxa medida
-    r.gastei = r.gasolina + r.gasto; r.sobrou = r.ganho - r.gastei;
+    r.fixo = custoFixo(de, ate);                           // seguro, parcela etc., rateados por dia
+    r.gastei = r.gasolina + r.gasto + r.fixo; r.sobrou = r.ganho - r.gastei;
     r.margem = r.ganho > 0 ? N0.format(r.sobrou / r.ganho * 100) + '%' : '–';
     return r;
   }
@@ -223,7 +239,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     for (var i = 0; i < 7; i++) {
       var d = iso(mais(semana, i)), x = soma(lista, d, d);
       h += '<button type="button" data-dia="' + d + '" aria-pressed="' + (d === diaSel) + '">' + SEM[i] +
-        '<b class="n">' + (x.ganho > 0 ? N0.format(x.ganho) : x.gastei > 0 ? '−' + N0.format(x.gastei) : '–') + '</b></button>';
+        '<b class="n">' + (x.ganho > 0 ? N0.format(x.ganho) : x.pago + x.gasto > 0 ? '−' + N0.format(x.pago + x.gasto) : '–') + '</b></button>';
     }
     $('#dias').innerHTML = h;
   }
@@ -251,6 +267,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         '<button type="button" data-apagar="' + esc(x.id) + '">Apagar</button></div>';
     });
     if (taxa != null && s.gasolina > 0) h += '<div class="item"><div class="q">Gasolina consumida<small>estimativa pelo que você rodou</small></div><span class="v n c">−' + BRL.format(s.gasolina) + '</span></div>';
+    if (s.fixo > 0) h += '<div class="item"><div class="q">Custos fixos do dia<small>seguro, parcela e outros, divididos por dia</small></div><span class="v n c">−' + BRL.format(s.fixo) + '</span></div>';
     if (doDia.length > 1 || s.gastei > 0) h += '<div class="item"><div class="q"><b>Sobrou no dia</b></div><span class="v n">' + reais(s.sobrou) + '</span></div>';
     $('#dia').innerHTML = h;
   }
@@ -284,10 +301,21 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     $('#carro').innerHTML = h;
   }
 
+  function renderFixos() {
+    var fs = fixos(), h = '<div class="cab"><h3>Custos fixos</h3><button type="button" class="link" data-novo="fixo">Adicionar</button></div>', dia = 0;
+    if (!fs.length) h += '<p class="muted small">Cadastre seguro, parcela ou aluguel e IPVA uma vez. O app divide por dia e desconta do que sobrou.</p>';
+    fs.forEach(function (f) {
+      dia += porDia(f);
+      h += '<div class="item"><div class="q">' + esc(f.nome || 'Custo fixo') + '<small class="n">' + BRL.format(Number(f.valor)) + (f.periodo === 'ano' ? ' por ano' : ' por mês') + '</small></div>' +
+        '<span class="v n c">' + BRL.format(porDia(f)) + ' por dia</span><button type="button" data-apagar="' + esc(f.id) + '">Apagar</button></div>';
+    });
+    if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
+    $('#fixos').innerHTML = h;
+  }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista);
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista);
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos();
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     $('#sair').hidden = modo !== 'nuvem';
   }
@@ -320,6 +348,13 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       corpo = campo('f-valor', 'Valor (R$)') + '<div class="campo">Com o quê?<div class="chips">' +
         CATS.map(function (c, i) { return '<label><input type="radio" name="f-cat" id="f-cat-' + i + '" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>'; }).join('') +
         '</div></div>' + dia;
+    } else if (tipo === 'fixo') {
+      t = 'Custo fixo';
+      corpo = '<div class="campo">Qual?<div class="chips">' +
+        FIXOS.map(function (c, i) { return '<label><input type="radio" name="f-nome" id="f-nome-' + i + '" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>'; }).join('') +
+        '</div></div>' + campo('f-valor', 'Valor (R$)') + '<div class="campo">Esse valor é<div class="chips">' +
+        '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
+        '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
     mostrar('<h2 style="font-size:17px">' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
@@ -336,6 +371,12 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
     if (tipoForm === 'meta') { id = 'config'; reg = { tipo: 'config', metaDia: valor }; }
+    else if (tipoForm === 'fixo') {
+      var nm = document.querySelector('input[name="f-nome"]:checked'), per = document.querySelector('input[name="f-per"]:checked');
+      var datas = itens().map(function (x) { return x.data; }).sort();
+      id = 'fixo-' + Date.now().toString(36);
+      reg = { tipo: 'fixo', nome: nm ? nm.value : 'Outro', valor: valor, periodo: per ? per.value : 'mes', desde: datas[0] || iso(hoje()) };
+    }
     else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return falha('Escolha o dia.');
       reg = { tipo: tipoForm, valor: valor, data: data };
@@ -570,7 +611,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '6';
+  var VERSAO = '7';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

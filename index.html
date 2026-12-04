@@ -98,6 +98,9 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
 .grade span { display: block; font-size: 13px; color: var(--muted); }
 .grade b { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.faixa { display: grid; grid-template-columns: 76px 1fr 84px; gap: 10px; align-items: center; }
+.faixa small { display: block; color: var(--muted); font-size: 12px; }
+.faixa b { text-align: right; }
 .bloco { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .passo { display: flex; align-items: center; gap: 10px; }
 .passo button { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; }
@@ -151,6 +154,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       <div class="marca">Lucro Uber</div>
       <button type="button" data-tela="inicio" aria-current="page">Início</button>
       <button type="button" data-tela="mes">Mês</button>
+      <button type="button" data-tela="horas">Ganho por hora</button>
       <button type="button" data-tela="carro">Carro e custos</button>
       <button type="button" data-tela="conta">Conta</button>
       <button type="button" class="menu-lancar" data-lancar="1">+ Lançar</button>
@@ -166,9 +170,13 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     <div class="tela" data-nome="mes" hidden>
       <section class="card" id="mes" aria-label="Mês"></section>
     </div>
+    <div class="tela" data-nome="horas" hidden>
+      <section class="card" id="horas" aria-label="Ganho por hora"></section>
+    </div>
     <div class="tela" data-nome="carro" hidden>
       <section class="card" id="carro" aria-label="Carro"></section>
       <section class="card" id="fixos" aria-label="Custos fixos"></section>
+      <section class="card" id="reserva" aria-label="Reserva de manutenção"></section>
     </div>
     <div class="tela" data-nome="conta" hidden>
       <section class="card" id="conta" aria-label="Conta"></section>
@@ -218,7 +226,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   function itens() {
     var out = [];
     docs.forEach(function (d) {
-      var b = { id: d.id, valor: Number(d.valor) || 0, litros: Number(d.litros) || 0, km: Number(d.km) || 0, corridas: Number(d.corridas) || 0, cat: d.cat || '', data: String(d.data).slice(0, 10) };
+      var b = { id: d.id, valor: Number(d.valor) || 0, litros: Number(d.litros) || 0, km: Number(d.km) || 0, corridas: Number(d.corridas) || 0, cat: d.cat || '', viagens: Array.isArray(d.viagens) ? d.viagens : [], data: String(d.data).slice(0, 10) };
       if (d.tipo === 'ganho' || d.tipo === 'gasolina' || d.tipo === 'gasto') { b.tipo = d.tipo; out.push(b); }
       else if (d.tipo === 'turno' && d.fim) { b.tipo = 'ganho'; b.valor = Number(d.ganhos) || 0; b.data = iso(new Date(d.inicio)); out.push(b); }
       else if (d.tipo === 'abast') { b.tipo = 'gasolina'; b.data = iso(new Date(d.data)); out.push(b); }
@@ -242,6 +250,21 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   // Custos fixos: {nome, valor, periodo: 'mes' | 'ano', desde}. Cada um vira um valor por dia,
   // contado em todos os dias (rodando ou não) a partir de 'desde' e até hoje.
   function fixos() { return docs.filter(function (d) { return d.tipo === 'fixo' && Number(d.valor) > 0; }); }
+  // Reserva de manutenção: um custo fixo marcado com 'reserva'. Desconta um pouco por dia;
+  // os gastos de manutenção lançados depois de 'desde' saem dela, e não do que sobrou.
+  function reserva() { return fixos().filter(function (f) { return f.reserva; })[0] || null; }
+  function daReserva(x, res) { return !!res && x.tipo === 'gasto' && x.cat === 'Manutenção' && x.data >= String(res.desde).slice(0, 10); }
+  // Horas rodando: as corridas do relatório viram blocos; pausa de mais de 1 hora entre corridas não conta.
+  function sessoes(v) {
+    var s = [];
+    v.filter(function (t) { return t[1] > t[0]; }).sort(function (a, b) { return a[0] - b[0]; }).forEach(function (t) {
+      var u = s[s.length - 1];
+      if (u && t[0] - u[1] <= 60) u[1] = Math.max(u[1], t[1]); else s.push([t[0], t[1]]);
+    });
+    return s;
+  }
+  function minutos(v) { return sessoes(v).reduce(function (a, s) { return a + s[1] - s[0]; }, 0); }
+  function hm(min) { var m = Math.round(min); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); }
   function porDia(f) { return f.periodo === 'ano' ? Number(f.valor) / 365 : Number(f.valor) * 12 / 365; }
   function custoFixo(de, ate, inteiro) {
     var fim = inteiro ? ate : iso(hoje()), total = 0; if (ate < fim) fim = ate;
@@ -254,7 +277,11 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   function soma(lista, de, ate) {
     var r = { ganho: 0, gasolina: 0, gasto: 0 };
-    lista.forEach(function (x) { if (x.data >= de && x.data <= ate) r[x.tipo] += x.valor; });
+    var res = reserva(); r.manut = 0;
+    lista.forEach(function (x) {
+      if (x.data < de || x.data > ate) return;
+      if (daReserva(x, res)) r.manut += x.valor; else r[x.tipo] += x.valor;   // manutenção sai da reserva, não do lucro do dia
+    });
     r.pago = r.gasolina;                                   // o que saiu do bolso no posto
     if (taxa != null) r.gasolina = r.ganho * taxa;         // o que foi consumido, pela taxa medida
     r.fixo = custoFixo(de, ate);                           // seguro, parcela etc., rateados por dia
@@ -314,12 +341,16 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       if (consumo) nome = 'Abastecimento';
       var extra = g ? 'Uber' + (x.corridas ? ' · ' + x.corridas + ' corridas' : '') : x.tipo === 'gasto' ? 'Outro gasto' : '';
       if (x.tipo === 'gasolina' && x.litros > 0) extra = L2.format(x.litros) + ' L · ' + BRL.format(x.valor / x.litros) + ' o litro';
+      var daRes = daReserva(x, reserva()); if (daRes) extra = 'sai da reserva de manutenção';
       if (x.tipo === 'gasolina' && x.km > 0) extra += ' · ' + N0.format(x.km) + ' km';
       h += '<div class="item"><div class="q">' + esc(nome) + '<small>' + extra + '</small></div>' +
-        '<span class="v n ' + (g ? 'g' : consumo ? 'muted' : 'c') + '">' + (g ? '+' : consumo ? '' : '−') + BRL.format(x.valor) + '</span>' +
+        '<span class="v n ' + (g ? 'g' : consumo || daRes ? 'muted' : 'c') + '">' + (g ? '+' : consumo || daRes ? '' : '−') + BRL.format(x.valor) + '</span>' +
         '<button type="button" data-apagar="' + esc(x.id) + '">Apagar</button></div>';
     });
     if (taxa != null && s.gasolina > 0) h += '<div class="item"><div class="q">Gasolina consumida<small>estimativa pelo que você rodou</small></div><span class="v n c">−' + BRL.format(s.gasolina) + '</span></div>';
+    var vd = []; doDia.forEach(function (x) { if (x.tipo === 'ganho') vd = vd.concat(x.viagens); });
+    var md = minutos(vd);
+    if (md >= 20) h += '<div class="item"><div class="q">Tempo rodando<small>da primeira à última corrida, sem as pausas longas</small></div><span class="v n">' + hm(md) + ' · ' + BRL0.format(s.ganho / (md / 60)) + ' por hora</span></div>';
     if (s.fixo > 0) h += '<div class="item"><div class="q">Custos fixos do dia<small>seguro, parcela e outros, divididos por dia</small></div><span class="v n c">−' + BRL.format(s.fixo) + '</span></div>';
     if (doDia.length > 1 || s.gastei > 0) h += '<div class="item"><div class="q"><b>Sobrou no dia</b></div><span class="v n">' + reais(s.sobrou) + '</span></div>';
     $('#dia').innerHTML = h;
@@ -394,7 +425,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
 
   function renderFixos() {
-    var fs = fixos(), h = '<div class="cab"><h3>Custos fixos</h3><button type="button" class="link" data-novo="fixo">Adicionar</button></div>', dia = 0;
+    var fs = fixos().filter(function (f) { return !f.reserva; }), h = '<div class="cab"><h3>Custos fixos</h3><button type="button" class="link" data-novo="fixo">Adicionar</button></div>', dia = 0;
     if (!fs.length) h += '<p class="muted small">Cadastre seguro, parcela ou aluguel e IPVA uma vez. O app divide por dia e desconta do que sobrou.</p>';
     fs.forEach(function (f) {
       dia += porDia(f);
@@ -404,7 +435,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
     $('#fixos').innerHTML = h;
   }
-  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', carro: 'Carro e custos', conta: 'Conta' };
+  var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Ganho por hora', carro: 'Carro e custos', conta: 'Conta' };
   function menu(aberto) { $('#menu').classList.toggle('aberto', aberto); $('#fundo-menu').hidden = !aberto; }
   function irPara(nome) {
     tela = TELAS[nome] ? nome : 'inicio';
@@ -420,10 +451,72 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     if (modo === 'nuvem') h += '<div><button type="button" class="link" data-sair="1">Sair da conta</button></div>';
     $('#conta').innerHTML = h;
   }
+  function renderReserva(lista) {
+    var res = reserva(), h = '<h3>Reserva de manutenção</h3>';
+    if (!res) {
+      h += '<p class="muted small">Separe um valor por mês para óleo, pneus e revisão. O app desconta um pouco por dia e, quando você lançar uma manutenção, ela sai da reserva em vez de derrubar o lucro daquele dia.</p>' +
+        '<div><button type="button" class="link" data-novo="reserva">Definir reserva</button></div>';
+    } else {
+      var desde = String(res.desde).slice(0, 10), hj = iso(hoje());
+      var dias = desde > hj ? 0 : Math.round((deIso(hj) - deIso(desde)) / 864e5) + 1, sep = dias * porDia(res), gasto = 0;
+      lista.forEach(function (x) { if (daReserva(x, res)) gasto += x.valor; });
+      h += '<p><b class="n">' + BRL.format(Number(res.valor)) + '</b> por mês, ou <span class="n">' + BRL.format(porDia(res)) + '</span> por dia, desde ' + esc(DM.format(deIso(desde))) + '.</p>' +
+        '<div class="grade n"><div><span>Já separado</span><b>' + BRL.format(sep) + '</b></div><div><span>Gasto com manutenção</span><b class="c">' + BRL.format(gasto) + '</b></div>' +
+        '<div><span>' + (sep - gasto < 0 ? 'Faltando na reserva' : 'Saldo da reserva') + '</span><b>' + BRL.format(Math.abs(sep - gasto)) + '</b></div></div>' +
+        '<p class="muted small">Lance a manutenção em + Lançar, Outro gasto, Manutenção. Ela sai daqui.</p>' +
+        '<div class="linha"><button type="button" class="link" data-novo="reserva">Mudar valor</button><button type="button" data-apagar="' + esc(res.id) + '">Apagar</button></div>';
+    }
+    $('#reserva').innerHTML = h;
+  }
+  function renderHoras(lista) {
+    var comHora = lista.filter(function (x) { return x.tipo === 'ganho' && x.viagens.length; }), h = '<h3>Ganho por hora</h3>';
+    if (!comHora.length) {
+      $('#horas').innerHTML = h + '<p class="muted">Importe o relatório da Uber (PDF) em + Lançar. Ele traz o horário de cada corrida, e o app mostra quanto você faz por hora e em quais horários rende mais.</p>';
+      return;
+    }
+    var dias = {}, blocos = [], i;
+    for (i = 0; i < 12; i++) blocos.push({ min: 0, valor: 0, corridas: 0 });
+    comHora.forEach(function (x) {
+      var d = dias[x.data] || (dias[x.data] = { data: x.data, v: [] }); d.v = d.v.concat(x.viagens);
+      x.viagens.forEach(function (t) { var b = blocos[Math.floor((((t[0] % 1440) + 1440) % 1440) / 120)]; b.valor += t[2]; if (t[1] > t[0]) b.corridas++; });
+      sessoes(x.viagens).forEach(function (s) { for (var m = s[0]; m < s[1]; m++) blocos[Math.floor((((m % 1440) + 1440) % 1440) / 120)].min++; });
+    });
+    var lst = Object.keys(dias).sort().reverse().map(function (k) {
+      var d = dias[k]; d.min = minutos(d.v); d.corridas = d.v.filter(function (t) { return t[1] > t[0]; }).length;
+      d.ganho = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k) d.ganho += x.valor; });
+      return d;
+    }).filter(function (d) { return d.min >= 20; });
+    var tMin = 0, tGanho = 0, tCorr = 0;
+    lst.forEach(function (d) { tMin += d.min; tGanho += d.ganho; tCorr += d.corridas; });
+    if (!tMin) { $('#horas').innerHTML = h + '<p class="muted">Ainda não há corridas com horário suficiente para calcular.</p>'; return; }
+    var ph = tGanho / (tMin / 60);
+    h += '<div class="grade n"><div><span>Por hora</span><b class="g">' + BRL.format(ph) + '</b></div>' +
+      '<div><span>' + (taxa != null ? 'Por hora, sem a gasolina' : 'Por corrida') + '</span><b>' + BRL.format(taxa != null ? ph * (1 - taxa) : tGanho / Math.max(1, tCorr)) + '</b></div>' +
+      '<div><span>Tempo rodando</span><b>' + hm(tMin) + '</b></div><div><span>Corridas</span><b>' + tCorr + '</b></div></div>';
+
+    var bons = blocos.map(function (b, k) { b.k = k; b.ph = b.min >= 30 ? b.valor / (b.min / 60) : 0; return b; }).filter(function (b) { return b.min >= 30; });
+    if (bons.length) {
+      var max = Math.max.apply(null, bons.map(function (b) { return b.ph; })), melhor = bons.length > 1 ? bons.filter(function (b) { return b.ph === max; })[0] : null;
+      h += '<div class="bloco"><h3>Horários</h3>';
+      bons.forEach(function (b) {
+        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h' + (b === melhor ? '<small>melhor</small>' : '') + '</span>' +
+          '<div><div class="barra"><i style="width:' + (max > 0 ? b.ph / max * 100 : 0).toFixed(1) + '%"></i></div><small class="n">' + hm(b.min) + ' rodando · ' + b.corridas + (b.corridas === 1 ? ' corrida' : ' corridas') + '</small></div>' +
+          '<b class="n">' + BRL0.format(b.ph) + '/h</b></div>';
+      });
+      h += '</div>';
+    }
+    h += '<div class="bloco"><h3>Por dia</h3>';
+    lst.slice(0, 14).forEach(function (d) {
+      h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small class="n">' + hm(d.min) + ' rodando · ' + d.corridas + ' corridas</small></div><span class="v n g">' + BRL0.format(d.ganho / (d.min / 60)) + '/h</span></div>';
+    });
+    h += '</div><p class="muted small">O tempo vai do pedido da primeira corrida ao fim da última; pausa de mais de 1 hora entre corridas não conta. ' +
+      'Promoções entram no valor por hora do dia, mas não nos horários. ' + (lst.length < 5 ? 'Com ' + lst.length + (lst.length === 1 ? ' dia' : ' dias') + ' de relatório, os horários ainda são só um indício.' : '') + '</p>';
+    $('#horas').innerHTML = h;
+  }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista);
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos();
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta();
   }
@@ -463,6 +556,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         '</div></div>' + campo('f-valor', 'Valor (R$)') + '<div class="campo">Esse valor é<div class="chips">' +
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
+    } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
     } else if (tipo === 'metames') { t = 'Meta do mês'; corpo = campo('f-valor', 'Quanto você quer que sobre no mês (R$)', '(depois de gasolina e custos fixos)', cfg().metaMes ? String(cfg().metaMes) : '');
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
     mostrar('<h2 style="font-size:17px">' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
@@ -481,6 +575,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
     if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
     else if (tipoForm === 'metames') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaMes: valor }); }
+    else if (tipoForm === 'reserva') { id = 'fixo-reserva'; reg = { tipo: 'fixo', nome: 'Reserva de manutenção', valor: valor, periodo: 'mes', reserva: true, desde: reserva() ? reserva().desde : iso(hoje()) }; }
     else if (tipoForm === 'fixo') {
       var nm = document.querySelector('input[name="f-nome"]:checked'), per = document.querySelector('input[name="f-per"]:checked');
       var datas = itens().map(function (x) { return x.data; }).sort();
@@ -559,7 +654,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
       var iG = -1; cab.segs.forEach(function (s, i) { if (/^Seus ?ganhos$/i.test(s.t)) iG = i; });
       if (iG < 1 || !cab.segs[iG + 1]) return;
       var xEv = cab.segs[1].x, xG = cab.segs[iG].x, xProx = cab.segs[iG + 1].x;
-      linhas.forEach(function (l) {
+      linhas.forEach(function (l, k) {
         if (l.y >= cab.y) return;
         var d = /^(seg|ter|qua|qui|sex|s[áa]b|dom)\.?,? (\d{1,2}) de ([a-zç]{3})\.?$/i.exec(l.segs[0].t);
         if (!d || l.segs[0].x > xEv - 5) return;
@@ -575,6 +670,19 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         var dia = porDia[data] || (porDia[data] = { data: data, valor: 0, corridas: 0 });
         dia.valor += ganho;
         if (!/^(valor extra|comiss)/i.test(evento)) dia.corridas++;
+        // Horários: embaixo da data vem a hora em que a corrida foi processada (fim); embaixo do evento, a hora do pedido (início).
+        var fim = NaN, ini = NaN;
+        for (var q = k + 1; q < linhas.length && q <= k + 6; q++) {
+          var n = linhas[q];
+          if (n.segs[0].x < xEv - 5 && /^(seg|ter|qua|qui|sex|s[áa]b|dom)\.?,? \d{1,2} de /i.test(n.segs[0].t)) break;
+          n.segs.forEach(function (s) {
+            var t;
+            if (s.x < xEv - 5 && isNaN(fim) && (t = /^(\d{1,2})\D{1,3}(\d{2})$/.exec(s.t))) fim = +t[1] * 60 + +t[2];
+            if (s.x >= xEv - 5 && s.x < xG - 15 && isNaN(ini) && (t = /(\d{1,2}) de ([a-zç]{3})\.? (\d{1,2})\D{1,3}(\d{2})$/i.exec(s.t))) { ini = +t[3] * 60 + +t[4]; if (+t[1] !== +d[2]) ini -= 1440; }
+          });
+        }
+        if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !/^comiss/i.test(evento))
+          (dia.viagens || (dia.viagens = [])).push([ini, /^valor extra/i.test(evento) ? ini : Math.max(ini, fim), Math.round(ganho * 100) / 100]);
       });
     });
     var dias = Object.keys(porDia).sort().map(function (k) { var x = porDia[k]; x.valor = Math.round(x.valor * 100) / 100; return x; });
@@ -619,7 +727,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
         var d = previa.dias[i], id = 'uber-' + d.data;
         var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== id; });
         for (var j = 0; j < velhos.length; j++) await remover(velhos[j].id);
-        await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio' });
+        await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio', viagens: d.viagens || [] });
       }
       diaSel = previa.dias[previa.dias.length - 1].data; semana = segundaDe(deIso(diaSel));
       previa = null; fechar(); render();
@@ -721,7 +829,7 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '9';
+  var VERSAO = '10';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

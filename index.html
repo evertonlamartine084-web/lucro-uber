@@ -214,6 +214,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
 #painel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 90vh; overflow-y: auto; border: 0; border-radius: 24px 24px 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); box-shadow: 0 -16px 48px rgba(27, 31, 39, .22); }
 .fundo-menu { z-index: 25; background: rgba(27, 31, 39, .5); }
 .saldo + .card { border-top: 0; }
+.item button.ed { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-size: inherit; text-align: left; }
+.item button.ed .q { display: block; }
+.item button.ed:active { background: var(--nevoa); }
 @media (prefers-reduced-motion: no-preference) { #painel:not([hidden]) { animation: sobe .22s ease-out; } }
 @keyframes sobe { from { transform: translateY(24px); opacity: 0; } }
 #entrar { margin-top: 48px; border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
@@ -512,8 +515,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (x.tipo === 'gasolina' && x.litros > 0) extra = L2.format(x.litros) + ' L · ' + BRL.format(x.valor / x.litros) + ' o litro';
       if (x.tipo === 'gasolina' && x.km > 0) extra += (extra ? ' · ' : '') + N0.format(x.km) + ' km';
       if (daRes) extra = 'sai da reserva';
-      h += '<div class="item"><div class="q">' + esc(nome) + (extra ? '<small>' + extra + '</small>' : '') + '</div>' +
-        '<span class="v n ' + (g ? 'g' : consumo || daRes ? 'muted' : 'c') + '">' + (g ? '+' : consumo || daRes ? '' : '−') + BRL.format(x.valor) + '</span>' +
+      h += '<div class="item"><button type="button" class="ed" data-editar="' + esc(x.id) + '" aria-label="Editar ' + esc(nome) + ', ' + BRL.format(x.valor) + '"><span class="q">' + esc(nome) + (extra ? '<small>' + extra + '</small>' : '') + '</span>' +
+        '<span class="v n ' + (g ? 'g' : consumo || daRes ? 'muted' : 'c') + '">' + (g ? '+' : consumo || daRes ? '' : '−') + BRL.format(x.valor) + '</span></button>' +
         '<button type="button" data-apagar="' + esc(x.id) + '">Apagar</button></div>';
     });
     // A conta por trás do "Gastei" fica recolhida.
@@ -594,8 +597,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (!fs.length) h += '<p class="muted small">Cadastre seguro, parcela ou aluguel e IPVA uma vez. O app divide por dia e desconta do que sobrou.</p>';
     fs.forEach(function (f) {
       dia += porDia(f);
-      h += '<div class="item"><div class="q">' + esc(f.nome || 'Custo fixo') + '<small class="n">' + BRL.format(Number(f.valor)) + (f.periodo === 'ano' ? ' por ano' : ' por mês') + '</small></div>' +
-        '<span class="v n c">' + BRL.format(porDia(f)) + ' por dia</span><button type="button" data-apagar="' + esc(f.id) + '">Apagar</button></div>';
+      h += '<div class="item"><button type="button" class="ed" data-editar="' + esc(f.id) + '" aria-label="Editar ' + esc(f.nome || 'custo fixo') + '"><span class="q">' + esc(f.nome || 'Custo fixo') + '<small class="n">' + BRL.format(Number(f.valor)) + (f.periodo === 'ano' ? ' por ano' : ' por mês') + '</small></span>' +
+        '<span class="v n c">' + BRL.format(porDia(f)) + ' por dia</span></button><button type="button" data-apagar="' + esc(f.id) + '">Apagar</button></div>';
     });
     if (fs.length > 1) h += '<div class="item"><div class="q"><b>Total</b></div><span class="v n">' + BRL.format(dia) + ' por dia</span></div>';
     $('#fixos').innerHTML = h;
@@ -867,18 +870,34 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     return '<label for="' + id + '">' + rotulo + (dica ? ' <small>' + dica + '</small>' : '') +
       '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + esc(valor || '') + '"></label>';
   }
-  function abrir(tipo) {
-    tipoForm = tipo;
-    var t, corpo, dia = '<label for="f-data">Dia<input id="f-data" type="date" value="' + esc(diaSel) + '"></label>';
-    if (tipo === 'ganho') { t = 'Quanto você ganhou na Uber?'; corpo = campo('f-valor', 'Valor (R$)') + dia; }
+  var editId = null;
+  function br(n) { return n > 0 ? String(n).replace('.', ',') : ''; }
+  function editar(id) {
+    var d = docs.filter(function (x) { return x.id === id; })[0];
+    if (!d || ['ganho', 'gasolina', 'gasto', 'fixo'].indexOf(d.tipo) < 0 || d.reserva) { if (d && d.reserva) abrir('reserva'); return; }
+    abrir(d.tipo, d);
+  }
+  function abrir(tipo, ed) {
+    tipoForm = tipo; editId = ed ? ed.id : null;
+    var e = ed || {}, val = br(Number(e.valor));
+    var t, corpo, dia = '<label for="f-data">Dia<input id="f-data" type="date" value="' + esc(ed ? String(e.data).slice(0, 10) : diaSel) + '"></label>';
+    if (ed && tipo === 'fixo') {
+      t = 'Editar custo fixo';
+      corpo = '<label for="f-nomet">Nome<input id="f-nomet" type="text" autocomplete="off" value="' + esc(e.nome || '') + '"></label>' + campo('f-valor', 'Valor (R$)', '', val) +
+        '<div class="campo">Esse valor é<div class="chips">' +
+        '<label><input type="radio" name="f-per" id="f-per-mes" value="mes"' + (e.periodo === 'ano' ? '' : ' checked') + '><span>por mês</span></label>' +
+        '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"' + (e.periodo === 'ano' ? ' checked' : '') + '><span>por ano</span></label></div></div>';
+    }
+    else if (tipo === 'ganho') { t = ed ? 'Editar ganho' : 'Quanto você ganhou na Uber?'; corpo = campo('f-valor', 'Valor (R$)', '', val) + dia; }
     else if (tipo === 'gasolina') {
-      t = 'Gasolina';
-      corpo = '<div class="duas">' + campo('f-valor', 'Valor pago (R$)') + campo('f-litros', 'Litros') + '</div>' +
-        campo('f-km', 'Km do painel', '(opcional, serve para medir o consumo)') + dia;
+      t = ed ? 'Editar abastecimento' : 'Gasolina';
+      corpo = '<div class="duas">' + campo('f-valor', 'Valor pago (R$)', '', val) + campo('f-litros', 'Litros', '', br(Number(e.litros))) + '</div>' +
+        campo('f-km', 'Km do painel', '(opcional, serve para medir o consumo)', e.km > 0 ? String(Math.round(e.km)) : '') + dia;
     } else if (tipo === 'gasto') {
-      t = 'Outro gasto';
-      corpo = campo('f-valor', 'Valor (R$)') + '<div class="campo">Com o quê?<div class="chips">' +
-        CATS.map(function (c, i) { return '<label><input type="radio" name="f-cat" id="f-cat-' + i + '" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>'; }).join('') +
+      t = ed ? 'Editar gasto' : 'Outro gasto';
+      var catSel = CATS.indexOf(e.cat) >= 0 ? e.cat : (ed ? 'Outro' : CATS[0]);
+      corpo = campo('f-valor', 'Valor (R$)', '', val) + '<div class="campo">Com o quê?<div class="chips">' +
+        CATS.map(function (c, i) { return '<label><input type="radio" name="f-cat" id="f-cat-' + i + '" value="' + esc(c) + '"' + (c === catSel ? ' checked' : '') + '><span>' + esc(c) + '</span></label>'; }).join('') +
         '</div></div>' + dia;
     } else if (tipo === 'fixo') {
       t = 'Custo fixo';
@@ -894,8 +913,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
     $('#f-valor').focus({ preventScroll: true });
   }
-  function fechar() { var p = $('#painel'); p.hidden = true; p.innerHTML = ''; tipoForm = null; $('#fundo-menu').hidden = true; }
+  function fechar() { var p = $('#painel'); p.hidden = true; p.innerHTML = ''; tipoForm = null; editId = null; $('#fundo-menu').hidden = true; }
 
+  function original(id) { var o = Object.assign({}, docs.filter(function (x) { return x.id === id; })[0] || {}); delete o.id; return o; }
   async function enviar(e) {
     e.preventDefault();
     var v = function (k) { var el = $('#' + k); return el ? el.value : ''; };
@@ -907,6 +927,11 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
     else if (tipoForm === 'metames') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaMes: valor }); }
     else if (tipoForm === 'reserva') { id = 'fixo-reserva'; reg = { tipo: 'fixo', nome: 'Reserva de manutenção', valor: valor, periodo: 'mes', reserva: true, desde: reserva() ? reserva().desde : iso(hoje()) }; }
+    else if (tipoForm === 'fixo' && editId) {
+      var perE = document.querySelector('input[name="f-per"]:checked'), nomeE = v('f-nomet').trim();
+      if (!nomeE) return falha('Digite o nome do custo.');
+      reg = Object.assign(original(editId), { tipo: 'fixo', nome: nomeE.slice(0, 60), valor: valor, periodo: perE ? perE.value : 'mes' }); id = editId;
+    }
     else if (tipoForm === 'fixo') {
       var nm = document.querySelector('input[name="f-nome"]:checked'), per = document.querySelector('input[name="f-per"]:checked');
       var datas = itens().map(function (x) { return x.data; }).sort();
@@ -929,6 +954,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         }
       }
       if (tipoForm === 'gasto') { var c = document.querySelector('input[name="f-cat"]:checked'); reg.cat = c ? c.value : 'Outro'; }
+      if (editId) { var base = original(editId); if (tipoForm === 'gasolina' && !reg.km) delete base.km; reg = Object.assign(base, reg); id = editId; }
     }
     ok.disabled = true;
     try {
@@ -1180,7 +1206,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '14';
+  var VERSAO = '15';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1211,6 +1237,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (b.dataset.lancar) { escolher(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }
+    if (b.dataset.editar) { editar(b.dataset.editar); return; }
     if (b.dataset.novo) { abrir(b.dataset.novo); return; }
     if (b.dataset.cancelar) { fechar(); return; }
     if (b.dataset.dia) { diaSel = b.dataset.dia; render(); return; }

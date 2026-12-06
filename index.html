@@ -296,7 +296,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       <button type="button" class="so-desk" data-tela="conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg><span>Conta</span></button>
     </nav>
     <button type="button" class="fab" data-lancar="1" aria-label="Lançar ganho ou gasto">+</button>
-    <input type="file" id="arquivo" accept="application/pdf,.pdf" hidden>
+    <input type="file" id="arquivo" accept="application/pdf,.pdf,application/octet-stream" hidden>
     <section class="card" id="painel" hidden></section>
     <div class="tela" data-nome="inicio">
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
@@ -988,7 +988,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
           if (s && i.x - s.fim < 8) { s.t += (i.x - s.fim > 1 ? ' ' : '') + i.s; s.fim = i.x + i.w; }
           else segs.push({ t: i.s, x: i.x, fim: i.x + i.w });
         });
-        segs.forEach(function (s) { s.t = s.t.replace(/\s+/g, ' ').trim(); });
+        segs.forEach(function (s) { s.t = (s.t.normalize ? s.t.normalize('NFC') : s.t).replace(/[\s\u00a0\u202f]+/g, ' ').trim(); });
         l.segs = segs; l.texto = segs.map(function (s) { return s.t; }).join(' | ');
       });
       paginas.push(linhas);
@@ -1067,15 +1067,28 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   /* RELATORIO-FIM */
 
-  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', previa = null;
+  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDFJS_ANTIGO = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/', previa = null;
   async function importar(arq) {
-    previa = null;
+    previa = null; var etapa = 'inicio', lido = null;
     mostrar('<h2 style="font-size:17px">Lendo o relatório…</h2>');
     try {
-      if (!window.pdfjsLib) { await carregarScript(PDFJS + 'pdf.min.js'); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; }
-      var r = await lerRelatorio(await arq.arrayBuffer());
+      etapa = 'leitor';
+      if (!window.pdfjsLib) {
+        try { await carregarScript(PDFJS + 'pdf.min.js'); } catch (x) {}
+        if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+        else {   // celular mais antigo não entende a versão normal do leitor: usa a versão compatível
+          await carregarScript(PDFJS_ANTIGO + 'pdf.min.js');
+          if (!window.pdfjsLib) throw new Error('leitor');
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_ANTIGO + 'pdf.worker.min.js';
+        }
+      }
+      etapa = 'arquivo';
+      var buf = arq.arrayBuffer ? await arq.arrayBuffer() : await new Promise(function (ok, falhou) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = falhou; fr.readAsArrayBuffer(arq); });
+      etapa = 'pdf';
+      var r = await lerRelatorio(buf);
+      etapa = 'conta';
       if (!r.dias.length) throw new Error('vazio');
-      if (r.declarado == null || Math.abs(r.declarado - r.total) > 0.011) throw new Error('soma');
+      if (r.declarado == null || Math.abs(r.declarado - r.total) > 0.011) { lido = r; throw new Error('soma'); }
       previa = r;
       var lista = itens(), h = '<h2 style="font-size:17px">Relatório da Uber</h2>';
       r.dias.forEach(function (d) {
@@ -1089,8 +1102,15 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         '<div class="acoes"><button type="button" class="ok" data-confirmar="1">Lançar esses ganhos</button><button type="button" data-cancelar="1">Cancelar</button></div>';
       mostrar(h);
     } catch (e) {
-      mostrar('<h2 style="font-size:17px">Não consegui ler esse arquivo</h2><p class="muted">' +
-        (e && e.message === 'soma' ? 'A soma das corridas não bateu com o total do relatório, então não lancei nada.' : 'Confira se é o PDF do relatório semanal da Uber e se há internet.') +
+      var cod = e && e.message, msg =
+        cod === 'soma' ? 'Somei ' + BRL.format(lido.total) + ' nas corridas, mas o relatório diz ' + (lido.declarado == null ? 'um total que não achei' : BRL.format(lido.declarado)) + '. Como não bateu, não lancei nada.'
+        : cod === 'vazio' ? 'Abri o PDF, mas não achei a tabela de corridas. Confira se é o "Relatório semanal" da Uber.'
+        : cod === 'periodo' ? 'Abri o PDF, mas não achei o período da semana. Confira se é o "Relatório semanal" da Uber, e não o extrato de uma corrida.'
+        : etapa === 'leitor' ? 'O leitor de PDF não carregou. Confira a internet e tente de novo.'
+        : etapa === 'arquivo' ? 'O celular não entregou o arquivo. Escolha o PDF de novo, a partir de Arquivos.'
+        : 'O arquivo não abriu como PDF. Confira se você escolheu o PDF do relatório, e não uma foto ou captura de tela.';
+      mostrar('<h2 style="font-size:17px">Não consegui ler esse arquivo</h2><p>' + msg + '</p>' +
+        '<p class="muted small">Se continuar, mande esta linha para quem cuida do app: ' + esc(etapa + ' / ' + String(cod || e).slice(0, 120) + ' / ' + (arq && arq.name ? arq.name : '') + ' / ' + (arq && arq.type ? arq.type : 'sem tipo') + ' / ' + (arq ? arq.size : 0) + ' bytes') +
         '</p><div class="escolha"><button type="button" class="e-cancelar" data-cancelar="1"><span>Fechar</span></button></div>');
     }
   }
@@ -1206,7 +1226,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '15';
+  var VERSAO = '16';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

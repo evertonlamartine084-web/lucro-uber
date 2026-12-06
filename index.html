@@ -690,7 +690,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       'Promoções entram no valor por hora do dia, mas não nos horários. ' + (lst.length < 5 ? 'Com ' + lst.length + (lst.length === 1 ? ' dia' : ' dias') + ' de relatório, os horários ainda são só um indício.' : '') + '</p>';
     $('#horas').innerHTML = h;
   }
-  function nomeItem(n) { return /^comiss/i.test(n) ? 'Bônus de promoção da Uber' : /^valor extra/i.test(n) ? 'Gorjetas' : n; }
+  function nomeItem(n) { return /^(comiss|commission)/i.test(n) ? 'Bônus de promoção da Uber' : /^(valor extra|extra \(|tip\b)/i.test(n) ? 'Gorjetas' : /^fare$/i.test(n) ? 'Preço' : /^promotion$/i.test(n) ? 'Promoção' : n; }
   function renderCorridas(lista) {
     // De onde veio o ganho: o detalhamento do relatório mais recente (preço, promoção, gorjetas).
     var rels = docs.filter(function (d) { return d.tipo === 'relatorio' && Array.isArray(d.detalhe) && d.detalhe.length; })
@@ -703,7 +703,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       r.detalhe.forEach(function (d, i) {
         var v = Number(d.valor) || 0;
         if (d.sub) return;
-        if (/^promo/i.test(d.nome)) promo += v;
+        if (/^promo/i.test(d.nome)) promo += v;   // 'Promoção' e 'Promotion'
         h += (i ? '</div>' : '') + '<div class="origem"><div class="linha"><span><b>' + esc(nomeItem(d.nome)) + '</b></span><span class="n"><b>' + BRL.format(v) + '</b> · ' + (total > 0 ? N0.format(v / total * 100) : 0) + '%</span></div>' +
           '<div class="barra"><i style="width:' + (total > 0 ? Math.max(0, Math.min(100, v / total * 100)) : 0).toFixed(1) + '%"></i></div>';
       });
@@ -721,7 +721,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       x.viagens.forEach(function (t) {
         if (!t[3]) return; tem = true;
         if (t[1] <= t[0]) { gorj.n++; gorj.v += t[2]; return; }
-        var o = tipos[t[3]] || (tipos[t[3]] = { nome: t[3], n: 0, v: 0, min: 0 }); o.n++; o.v += t[2]; o.min += t[1] - t[0];
+        var nt = tipoCorrida(t[3]), o = tipos[nt] || (tipos[nt] = { nome: nt, n: 0, v: 0, min: 0 }); o.n++; o.v += t[2]; o.min += t[1] - t[0];
       });
     });
     h = '<h3>Tipos de corrida</h3>';
@@ -965,10 +965,20 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
 
   /* RELATORIO-INICIO: lê o PDF "Relatório semanal" da Uber e soma os ganhos de cada dia. */
-  var MESES = { jan: 0, fev: 1, mar: 2, abr: 3, mai: 4, jun: 5, jul: 6, ago: 7, set: 8, out: 9, nov: 10, dez: 11 };
-  function valorBR(s) {
-    var m = /^(-|−)?\s*R\$\s*([\d.]+,\d{2})$/.exec(String(s).trim());
-    return m ? (m[1] ? -1 : 1) * parseFloat(m[2].replace(/\./g, '').replace(',', '.')) : NaN;
+  // O relatório sai em português ou em inglês, conforme o idioma do app da Uber: os dois são aceitos.
+  var MESES = { jan: 0, fev: 1, feb: 1, mar: 2, abr: 3, apr: 3, mai: 4, may: 4, jun: 5, jul: 6, ago: 7, aug: 7, set: 8, sep: 8, out: 9, oct: 9, nov: 10, dez: 11, dec: 11 };
+  function mesDe(s) { var m = MESES[String(s).toLowerCase().slice(0, 3)]; return m == null ? null : m; }
+  var RE_GANHOS = /^(seus ?ganhos|your ?earnings)$/i, RE_GORJ = /^(valor extra|extra \(|tip\b|gorjeta)/i, RE_PROMO = /^(comiss|commission|promo|quest|incentiv)/i;
+  function valorBR(s) {   // "R$ 1.234,56" (português) ou "R$1,234.56" (inglês)
+    var m = /^(-|−)?\s*R\$\s*([\d.,]+)$/.exec(String(s).trim()); if (!m) return NaN;
+    var n = m[2], d = /[.,](\d{2})$/.exec(n);
+    var v = d ? parseFloat(n.slice(0, -3).replace(/[.,]/g, '') + '.' + d[1]) : parseFloat(n.replace(/[.,]/g, ''));
+    return (m[1] ? -1 : 1) * v;
+  }
+  // O mesmo tipo de corrida com o mesmo nome nos dois idiomas ("Uber X" e "UberX", "Prioridade" e "Priority").
+  function tipoCorrida(ev) {
+    var s = String(ev).replace(/^uber ?x\b/i, 'UberX').slice(0, 40);
+    return /^(uberx )?(prioridade|priority)$/i.test(s) ? 'Prioridade' : s;
   }
   async function lerRelatorio(buf) {
     var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise, paginas = [];
@@ -996,9 +1006,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var periodo = null, declarado = null;
     paginas.forEach(function (linhas) {
       linhas.forEach(function (l) {
-        var m = /(\d{1,2}) de ([a-zç]{3})\.? de (\d{4}).*?[-–]\s*(\d{1,2}) de ([a-zç]{3})\.? de (\d{4})/i.exec(l.texto);
-        if (m && !periodo) periodo = { d1: +m[1], m1: MESES[m[2].toLowerCase()], a1: +m[3], d2: +m[4], m2: MESES[m[5].toLowerCase()], a2: +m[6] };
-        if (declarado == null && l.segs.length >= 2 && l.segs[0].t === 'Seus ganhos') {
+        var m = /(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (?:de )?(\d{4}).*?[-–]\s*(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (?:de )?(\d{4})/i.exec(l.texto);
+        if (m && !periodo && mesDe(m[2]) != null && mesDe(m[5]) != null) periodo = { d1: +m[1], m1: mesDe(m[2]), a1: +m[3], d2: +m[4], m2: mesDe(m[5]), a2: +m[6] };
+        if (declarado == null && l.segs.length >= 2 && RE_GANHOS.test(l.segs[0].t)) {
           var v = valorBR(l.segs[l.segs.length - 1].t); if (!isNaN(v)) declarado = v;
         }
       });
@@ -1006,16 +1016,16 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (!periodo) throw new Error('periodo');
     var porDia = {};
     paginas.forEach(function (linhas) {
-      var cab = linhas.filter(function (l) { return l.segs.length >= 3 && l.segs[0].t === 'Processado'; })[0];
+      var cab = linhas.filter(function (l) { return l.segs.length >= 3 && /^(processado|processed)$/i.test(l.segs[0].t); })[0];
       if (!cab) return;
-      var iG = -1; cab.segs.forEach(function (s, i) { if (/^Seus ?ganhos$/i.test(s.t)) iG = i; });
+      var iG = -1; cab.segs.forEach(function (s, i) { if (RE_GANHOS.test(s.t)) iG = i; });
       if (iG < 1 || !cab.segs[iG + 1]) return;
       var xEv = cab.segs[1].x, xG = cab.segs[iG].x, xProx = cab.segs[iG + 1].x;
       linhas.forEach(function (l, k) {
         if (l.y >= cab.y) return;
-        var d = /^(seg|ter|qua|qui|sex|s[áa]b|dom)\.?,? (\d{1,2}) de ([a-zç]{3})\.?$/i.exec(l.segs[0].t);
+        var d = /^([a-záç]{3})\.?,? (\d{1,2}) (?:de )?([a-zç]{3,9})\.?$/i.exec(l.segs[0].t);
         if (!d || l.segs[0].x > xEv - 5) return;
-        var mes = MESES[d[3].toLowerCase()]; if (mes == null) return;
+        var mes = mesDe(d[3]); if (mes == null) return;
         var ganho = NaN, evento = '';
         l.segs.forEach(function (s) {
           if (s.x >= xG - 15 && s.x < xProx - 15 && isNaN(ganho)) ganho = valorBR(s.t);
@@ -1026,20 +1036,20 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         var data = ano + '-' + String(mes + 1).padStart(2, '0') + '-' + String(+d[2]).padStart(2, '0');
         var dia = porDia[data] || (porDia[data] = { data: data, valor: 0, corridas: 0 });
         dia.valor += ganho;
-        if (!/^(valor extra|comiss)/i.test(evento)) dia.corridas++;
+        if (!RE_GORJ.test(evento) && !RE_PROMO.test(evento)) dia.corridas++;
         // Horários: embaixo da data vem a hora em que a corrida foi processada (fim); embaixo do evento, a hora do pedido (início).
         var fim = NaN, ini = NaN;
         for (var q = k + 1; q < linhas.length && q <= k + 6; q++) {
           var n = linhas[q];
-          if (n.segs[0].x < xEv - 5 && /^(seg|ter|qua|qui|sex|s[áa]b|dom)\.?,? \d{1,2} de /i.test(n.segs[0].t)) break;
+          if (n.segs[0].x < xEv - 5 && /^[a-záç]{3}\.?,? \d{1,2} (?:de )?[a-zç]{3}/i.test(n.segs[0].t)) break;
           n.segs.forEach(function (s) {
             var t;
             if (s.x < xEv - 5 && isNaN(fim) && (t = /^(\d{1,2})\D{1,3}(\d{2})$/.exec(s.t))) fim = +t[1] * 60 + +t[2];
-            if (s.x >= xEv - 5 && s.x < xG - 15 && isNaN(ini) && (t = /(\d{1,2}) de ([a-zç]{3})\.? (\d{1,2})\D{1,3}(\d{2})$/i.exec(s.t))) { ini = +t[3] * 60 + +t[4]; if (+t[1] !== +d[2]) ini -= 1440; }
+            if (s.x >= xEv - 5 && s.x < xG - 15 && isNaN(ini) && (t = /(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (\d{1,2})\D{1,3}(\d{2})$/i.exec(s.t))) { ini = +t[3] * 60 + +t[4]; if (+t[1] !== +d[2]) ini -= 1440; }
           });
         }
-        if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !/^comiss/i.test(evento))
-          (dia.viagens || (dia.viagens = [])).push(/^valor extra/i.test(evento) ? [ini, ini, Math.round(ganho * 100) / 100, 'Gorjeta'] : [ini, Math.max(ini, fim), Math.round(ganho * 100) / 100, evento.slice(0, 40)]);
+        if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !RE_PROMO.test(evento))
+          (dia.viagens || (dia.viagens = [])).push(RE_GORJ.test(evento) ? [ini, ini, Math.round(ganho * 100) / 100, 'Gorjeta'] : [ini, Math.max(ini, fim), Math.round(ganho * 100) / 100, tipoCorrida(evento)]);
       });
     });
     var dias = Object.keys(porDia).sort().map(function (k) { var x = porDia[k]; x.valor = Math.round(x.valor * 100) / 100; return x; });
@@ -1047,10 +1057,10 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     // Detalhamento de "Seus ganhos": linhas principais (Preço, Promoção…) e, mais recuadas, as partes de cada uma.
     var detalhe = [];
     paginas.forEach(function (linhas) {
-      var i0 = -1; linhas.forEach(function (l, i) { if (i0 < 0 && /^Detalhamento de Seus ganhos$/i.test(l.segs[0].t)) i0 = i; });
+      var i0 = -1; linhas.forEach(function (l, i) { if (i0 < 0 && /^(Detalhamento de Seus ganhos|Breakdown of Your earnings)$/i.test(l.segs[0].t)) i0 = i; });
       if (i0 < 0 || detalhe.length) return;
       for (var i = i0 + 1; i < linhas.length; i++) {
-        var l = linhas[i]; if (l.segs[0].t === 'Seus ganhos') break;
+        var l = linhas[i]; if (RE_GANHOS.test(l.segs[0].t)) break;
         if (l.segs.length < 2) continue;
         var v = valorBR(l.segs[l.segs.length - 1].t); if (isNaN(v)) continue;
         detalhe.push({ nome: l.segs.slice(0, -1).map(function (s) { return s.t; }).join(' ').slice(0, 90), valor: v, x: l.segs[0].x });
@@ -1226,7 +1236,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '16';
+  var VERSAO = '17';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -1080,7 +1080,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
@@ -1099,7 +1099,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Quanto uma oferta precisa pagar por minuto e por km: para cobrir o custo e para bater a meta.
   function limites(lista) {
-    var vd = viagensPorDia(lista), dias = Object.keys(vd), minCorr = 0, ganho = 0;
+    var vd = viagensPorDia(lista), hj = iso(hoje()), dias = Object.keys(vd).filter(function (d) { return d !== hj; }), minCorr = 0, ganho = 0;   // hoje fica de fora: o dia ainda não acabou
     if (!dias.length) return null;
     dias.forEach(function (d) {
       vd[d].forEach(function (t) { if (t[1] > t[0]) minCorr += t[1] - t[0]; });
@@ -1474,6 +1474,11 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: /^\d{4}-\d\d-\d\d$/.test(l.data || '') ? l.data : iso(hoje()), origem: print ? 'print' : 'voz' };
     if (l.tipo === 'gasolina' && l.litros > 0) reg.litros = l.litros;
     if (l.tipo === 'gasto') reg.cat = 'Outro';
+    // Corrida lida do print, com duração: vira uma viagem (termina na hora do print), e as contas por hora já valem antes do relatório.
+    if (print && l.tipo === 'ganho' && l.min >= 1 && l.min <= 300 && l.hora >= 0 && l.hora < 1440) {
+      reg.viagens = [[Math.round(l.hora - l.min), Math.round(l.hora), reg.valor, '']]; reg.corridas = 1;
+      if (l.dist > 0) reg.dist = Math.round(l.dist * 10) / 10;
+    }
     var nomes = { ganho: 'Ganho', gasolina: 'Gasolina', gasto: 'Gasto' };
     salvar('l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg).then(function () {
       if (print) { render(); return; }   // corrida lida do print: entra calada, sem tirar você da tela
@@ -1485,8 +1490,20 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     return true;
   };
   // Dias recentes que já têm relatório importado: o app nativo usa para não lembrar à toa.
+  // O que o app nativo precisa para responder sem abrir a página: ganho de hoje, meta, quanto cobre o custo e os limites da oferta.
+  var painelAntes = '';
+  function painelNativo(lista) {
+    if (!NATIVO || !usuario) return;
+    var dia = iso(hoje()), ganho = 0, n = 0;
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === dia) { ganho += x.valor; n += x.viagens.length || x.corridas || 1; } });
+    var fixoDia = fixos().reduce(function (a, f) { return a + porDia(f); }, 0), l = limites(lista) || {};
+    var p = { dia: dia, ganho: Math.round(ganho * 100) / 100, n: n, meta: meta() || 0, cobre: taxa != null && taxa < 0.9 ? Math.round(fixoDia / (1 - taxa) * 100) / 100 : 0 };
+    ['custoMin', 'metaMin', 'custoKm', 'metaKm'].forEach(function (k) { if (l[k] > 0) p[k] = Math.round(l[k] * 1000) / 1000; });
+    var t = JSON.stringify(p);
+    if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
+  }
   function avisarImportados() {
-    var dias = {}; itens().forEach(function (x) { if (x.tipo === 'ganho' && x.viagens.length) dias[x.data] = 1; });
+    var dias = {}; docs.forEach(function (x) { if (x.tipo === 'ganho' && x.origem === 'relatorio' && Array.isArray(x.viagens) && x.viagens.length) dias[String(x.data).slice(0, 10)] = 1; });
     nativo('importados|' + Object.keys(dias).sort().slice(-5).join(','));
   }
   window.kmNativo = function (e) {
@@ -1593,7 +1610,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '25';
+  var VERSAO = '26';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -1073,7 +1073,45 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       '<button type="button" class="e-gasto" data-novo="gasolina"><span>Gasolina</span><span>−</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasto"><span>Outro gasto</span><span>−</span></button>' +
       '<button type="button" class="e-cancelar" data-importar="1"><span>Importar relatório da Uber (PDF)</span><span>↑</span></button>' +
+      '<button type="button" class="e-cancelar" data-oferta="1"><span>Testar uma oferta</span><span>?</span></button>' +
       '<button type="button" class="e-cancelar" data-cancelar="1"><span>Cancelar</span></button></div>');
+  }
+  // Quanto uma oferta precisa pagar por minuto e por km: para cobrir o custo e para bater a meta.
+  function limites(lista) {
+    var vd = viagensPorDia(lista), dias = Object.keys(vd), minCorr = 0, ganho = 0;
+    if (!dias.length) return null;
+    dias.forEach(function (d) {
+      vd[d].forEach(function (t) { if (t[1] > t[0]) minCorr += t[1] - t[0]; });
+      lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d) ganho += x.valor; });
+    });
+    var n = dias.length, fixoDia = fixos().reduce(function (a, f) { return a + porDia(f); }, 0);
+    var custoDia = ganho / n * (taxa || 0) + fixoDia, m = meta(), dm = diaMedio(lista), r = { n: n };
+    if (!(minCorr > 0)) return null;
+    r.custoMin = custoDia / (minCorr / n); r.metaMin = m ? m / (minCorr / n) : null;
+    if (dm && dm.kmCorrDia >= 5) { r.custoKm = dm.custoDia / dm.kmCorrDia; r.metaKm = m ? m / dm.kmCorrDia : null; }
+    return r;
+  }
+  function abrirOferta() {
+    tipoForm = null;
+    var l = limites(itens());
+    if (!l) { mostrar('<h2 style="font-size:17px">Testar uma oferta</h2><p class="muted">Importe um relatório da Uber primeiro. É dele que sai o seu custo por minuto.</p><div class="acoes"><button type="button" data-cancelar="1">Fechar</button></div>'); return; }
+    mostrar('<h2 style="font-size:17px">Testar uma oferta</h2>' +
+      campo('o-valor', 'Valor da oferta (R$)', '', '') + campo('o-min', 'Minutos (buscar + viagem)', '', '') + campo('o-km', 'Km (buscar + viagem)' + (l.custoKm ? '' : ', opcional'), '', '') +
+      '<div id="o-res" aria-live="polite"></div><div class="acoes"><button type="button" data-cancelar="1">Fechar</button></div>');
+    ['o-valor', 'o-min', 'o-km'].forEach(function (id) { var el = $('#' + id); if (el) { el.setAttribute('inputmode', 'decimal'); el.removeAttribute('required'); } });
+    var pv = $('#o-valor'); if (pv) pv.focus();
+  }
+  function oferta() {
+    var l = limites(itens()), res = $('#o-res'); if (!l || !res) return;
+    var valor = num($('#o-valor').value, 'money'), min = num($('#o-min').value, 'dec'), km = num($('#o-km').value, 'dec');
+    if (!(valor > 0) || !(min > 0)) { res.innerHTML = ''; return; }
+    var pm = valor / min, pk = km > 0 ? valor / km : null;
+    var prejuizo = pm < l.custoMin || (pk != null && l.custoKm && pk < l.custoKm);
+    var bate = l.metaMin && pm >= l.metaMin && (pk == null || !l.metaKm || pk >= l.metaKm);
+    var h = '<p style="font-size:20px;margin:14px 0 6px"><b class="' + (prejuizo ? 'c' : 'g') + '">' + (prejuizo ? 'Não vale: fica abaixo do seu custo' : bate ? 'Vale: paga no ritmo da meta' : 'Cobre o custo, mas fica abaixo da meta') + '</b></p>';
+    h += '<div class="grade n"><div><span>Por minuto</span><b>' + BRL.format(pm) + '</b><small class="muted" style="display:block">custo ' + BRL.format(l.custoMin) + (l.metaMin ? ' · meta ' + BRL.format(l.metaMin) : '') + '</small></div>' +
+      (pk != null ? '<div><span>Por km</span><b>' + BRL.format(pk) + '</b>' + (l.custoKm ? '<small class="muted" style="display:block">custo ' + BRL.format(l.custoKm) + (l.metaKm ? ' · meta ' + BRL.format(l.metaKm) : '') + '</small>' : '<small class="muted" style="display:block">sem km medidos ainda para comparar</small>') + '</div>' : '') + '</div>';
+    res.innerHTML = h;
   }
   function campo(id, rotulo, dica, valor) {
     return '<label for="' + id + '">' + rotulo + (dica ? ' <small>' + dica + '</small>' : '') +
@@ -1309,14 +1347,17 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (!r.dias.length) throw new Error('vazio');
       if (r.declarado == null || Math.abs(r.declarado - r.total) > 0.011) { lido = r; throw new Error('soma'); }
       previa = r;
-      var lista = itens(), h = '<h2 style="font-size:17px">Relatório da Uber</h2>';
+      var lista = itens(), h = '<h2 style="font-size:17px">Relatório da Uber</h2>', mantidos = 0;
       r.dias.forEach(function (d) {
         var ja = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d.data) ja += x.valor; });
+        // O último dia do relatório pode estar pela metade: se o app já tem mais do que ele, o valor do app fica.
+        d.manter = d.data === r.ate && ja > d.valor + 0.5;
+        if (d.manter) mantidos++;
         h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small>' + d.corridas + ' corridas' +
-          (ja > 0 ? ' · hoje no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.valor) + '</span></div>';
+          (d.manter ? ' · o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : ja > 0 ? ' · hoje no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor) + '</span></div>';
       });
       h += '<div class="item"><div class="q"><b>Total do relatório</b></div><span class="v n">' + BRL.format(r.total) + '</span></div>' +
-        '<p class="muted small">Os ganhos que já estão lançados nesses dias serão trocados pelos do relatório. Gasolina e outros gastos não mudam.</p>' +
+        '<p class="muted small">' + (mantidos ? 'O último dia do relatório parece incompleto (ele foi gerado antes de você terminar de rodar), então o valor que você lançou nesse dia não muda. Importe de novo quando o dia fechar para trazer os horários das corridas. ' : '') + 'Nos outros dias, os ganhos já lançados serão trocados pelos do relatório. Gasolina e outros gastos não mudam.</p>' +
         '<p class="erro" id="i-erro" role="alert"></p>' +
         '<div class="acoes"><button type="button" class="ok" data-confirmar="1">Lançar esses ganhos</button><button type="button" data-cancelar="1">Cancelar</button></div>';
       mostrar(h);
@@ -1340,6 +1381,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       var lista = itens();
       for (var i = 0; i < previa.dias.length; i++) {
         var d = previa.dias[i], id = 'uber-' + d.data;
+        if (d.manter) continue;
         var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== id; });
         for (var j = 0; j < velhos.length; j++) await remover(velhos[j].id);
         await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio', viagens: d.viagens || [] });
@@ -1403,6 +1445,20 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     irPara('inicio');
     importar(new File([u8], nome || 'relatorio.pdf', { type: 'application/pdf' }));
+    return true;
+  };
+  window.kmLancar = function (l) {
+    if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
+    var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: iso(hoje()), origem: 'voz' };
+    if (l.tipo === 'gasolina' && l.litros > 0) reg.litros = l.litros;
+    if (l.tipo === 'gasto') reg.cat = 'Outro';
+    var nomes = { ganho: 'Ganho', gasolina: 'Gasolina', gasto: 'Gasto' };
+    salvar('l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg).then(function () {
+      diaSel = reg.data; semana = segundaDe(deIso(reg.data)); irPara('inicio'); render();
+      mostrar('<h2 style="font-size:17px">Lançado</h2><p>' + nomes[l.tipo] + ' de ' + BRL.format(reg.valor) + (reg.litros ? ', ' + N1.format(reg.litros) + ' litros' : '') + ', hoje.</p><p class="muted small">Toque no lançamento para corrigir ou apagar.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
+    }).catch(function () {
+      mostrar('<h2 style="font-size:17px">Não salvou</h2><p>Confira a internet e lance de novo.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
+    });
     return true;
   };
   // Dias recentes que já têm relatório importado: o app nativo usa para não lembrar à toa.
@@ -1514,7 +1570,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '22';
+  var VERSAO = '23';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1536,6 +1592,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
+    if (b.dataset.oferta) { abrirOferta(); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.plano) { mudarPlano(b.dataset.plano); return; }
@@ -1568,7 +1625,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       apagar(b.dataset.apagar).catch(function () { b.disabled = false; b.textContent = 'Tente de novo'; });
     }
   });
-  document.addEventListener('input', function (e) { if (e.target.id === 'fx-a' || e.target.id === 'fx-g') flex(); });
+  document.addEventListener('input', function (e) { if (e.target.id === 'fx-a' || e.target.id === 'fx-g') flex(); if (/^o-(valor|min|km)$/.test(e.target.id)) oferta(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#painel').hidden) fechar(); });
   $('#arquivo').addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) importar(e.target.files[0]); });
   document.addEventListener('submit', function (e) {

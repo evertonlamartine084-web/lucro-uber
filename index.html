@@ -760,6 +760,25 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     return ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][Math.round(((g + 360) % 360) / 45) % 8];
   }
   var RUA = 1.35;   // quanto o caminho pela rua costuma ser maior que a linha reta
+  // Nome do bairro de cada área: quem responde é o iPhone (serviço de endereços da Apple). Vai só o centro da área de 1 km, nunca o trajeto.
+  var bairros = {}, bairrosPedidos = {};
+  try { bairros = JSON.parse(localStorage.getItem('lu-bairros') || '{}') || {}; } catch (e) { }
+  function bairro(o) { return bairros[o.lat.toFixed(2) + ',' + o.lon.toFixed(2)] || ''; }
+  function pedirBairros(ls) {
+    if (!NATIVO) return;
+    var falta = ls.map(function (o) { return o.lat.toFixed(2) + ',' + o.lon.toFixed(2); }).filter(function (k) { return !bairros[k] && !bairrosPedidos[k]; }).slice(0, 12);
+    if (!falta.length) return;
+    falta.forEach(function (k) { bairrosPedidos[k] = 1; });
+    nativo('bairros|' + falta.join(';'));
+  }
+  window.kmBairros = function (nomes) {
+    var mudou = false;
+    Object.keys(nomes || {}).forEach(function (k) { var n = String(nomes[k] || '').slice(0, 40); if (/^-?\d+\.\d\d,-?\d+\.\d\d$/.test(k) && n && bairros[k] !== n) { bairros[k] = n; mudou = true; } });
+    if (!mudou) return;
+    try { localStorage.setItem('lu-bairros', JSON.stringify(bairros)); } catch (e) { }
+    renderAgora(itens());
+    if (mapaL) desenharMapa(lugares(itens()));
+  };
   // Início: onde esperar neste horário e quanto custa voltar para casa. Só aparece quando há dado para isso.
   function renderAgora(lista) {
     var el = $('#agora'), aqui = kmEstado && kmEstado.aqui, casa = cfg().casa, h = '';
@@ -770,10 +789,11 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (ls.length) {
       h += '<h3>Onde esperar agora</h3>';
       ls.slice(0, 3).forEach(function (o) {
-        var onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
+        var nome = bairro(o), onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
         h += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:flex;flex:1;justify-content:space-between;gap:10px">' +
-          '<span><b>' + onde + '</b><small class="muted" style="display:block">' + o.n + ' corridas · espera de ' + Math.round(o.espera / o.n) + ' min por corrida</small></span><b class="n g">' + BRL0.format(o.ph) + '/h</b></a></div>';
+          '<span><b>' + esc(nome || onde) + '</b><small class="muted" style="display:block">' + (nome && aqui ? onde + ' · ' : '') + o.n + ' corridas · espera de ' + Math.round(o.espera / o.n) + ' min por corrida</small></span><b class="n g">' + BRL0.format(o.ph) + '/h</b></a></div>';
       });
+      pedirBairros(ls.slice(0, 3));
       h += '<p class="muted small">Áreas de cerca de 1 km onde, entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h, as suas corridas renderam mais por hora, já contando o tempo parado esperando. Toque para abrir no mapa. Só entra área com 3 corridas ou mais nesse horário.</p>';
     }
     var d = diaMedio(lista);
@@ -821,12 +841,13 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   function desenharMapa(ls) {
     mapaL.camada.clearLayers();
+    pedirBairros(ls.filter(function (o) { return o.n; }).sort(function (a, b) { return b.valor - a.valor; }));
     var maxV = Math.max.apply(null, ls.map(function (o) { return o.valor; }).concat([1])), pts = [];
     ls.forEach(function (o) {
       pts.push([o.lat, o.lon]);
-      if (o.espera >= 10) L.circleMarker([o.lat, o.lon], { radius: Math.min(26, 8 + o.espera / 6), color: '#B84E08', weight: 2, fill: false, dashArray: '4 4' }).addTo(mapaL.camada).bindPopup('Esperando aqui: ' + hm(o.espera));
+      if (o.espera >= 10) L.circleMarker([o.lat, o.lon], { radius: Math.min(26, 8 + o.espera / 6), color: '#B84E08', weight: 2, fill: false, dashArray: '4 4' }).addTo(mapaL.camada).bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + 'Esperando aqui: ' + hm(o.espera));
       if (o.n) L.circleMarker([o.lat, o.lon], { radius: 6 + 16 * Math.sqrt(o.valor / maxV), color: '#1457D9', weight: 1, fillColor: '#1457D9', fillOpacity: .55 }).addTo(mapaL.camada)
-        .bindPopup(o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' · ' + BRL0.format(o.valor) + (o.min > 0 ? ' · ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
+        .bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' · ' + BRL0.format(o.valor) + (o.min > 0 ? ' · ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
     });
     if (pts.length) mapaL.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
   }
@@ -1570,7 +1591,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '23';
+  var VERSAO = '24';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

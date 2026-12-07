@@ -315,6 +315,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     </div>
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="minimo" aria-label="Seu mínimo"></section>
+      <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
       <section class="card" id="vazio" aria-label="Km sem corrida"></section>
       <section class="card" id="mapa" aria-label="Onde rende"></section>
@@ -703,6 +704,26 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     r.custoHora = r.nMin && r.minRod > 0 ? r.custoDia / (r.minRod / r.nMin / 60) : null;
     return r;
   }
+  // Ofertas avaliadas pelo print: quantas você aceitou e recusou, e se a decisão bateu com a conta.
+  // Sem resposta marcada, vale o relatório do dia: corrida que começou até 3 minutos da oferta conta como aceita.
+  function renderOfertas(lista) {
+    var el = $('#ofertas'), of = docs.filter(function (d) { return d.tipo === 'oferta'; });
+    if (!of.length) { el.hidden = true; return; }
+    var vd = viagensPorDia(lista), rel = {};
+    docs.forEach(function (d) { if (d.tipo === 'ganho' && d.origem === 'relatorio') rel[String(d.data).slice(0, 10)] = 1; });
+    var ac = 0, re = 0, sem = 0, ruins = 0, ruinsV = 0, boas = 0;
+    of.forEach(function (o) {
+      var a = o.aceita != null ? !!o.aceita : rel[o.data] ? (vd[o.data] || []).some(function (v) { return Math.abs(v[0] - o.hora) <= 3; }) : null;
+      if (a == null) { sem++; return; }
+      if (a) { ac++; if (o.veredito === 'nao') { ruins++; ruinsV += o.valor; } } else { re++; if (o.veredito === 'vale') boas++; }
+    });
+    var h = '<h3>Ofertas avaliadas</h3><div class="grade n"><div><span>Aceitas</span><b>' + ac + '</b></div><div><span>Recusadas</span><b>' + re + '</b></div>' + (sem ? '<div><span>Sem resposta</span><b>' + sem + '</b></div>' : '') + '</div>';
+    if (ruins) h += '<p>Você aceitou <b>' + ruins + '</b> que ' + (ruins === 1 ? 'ficava' : 'ficavam') + ' abaixo do seu custo (' + BRL.format(ruinsV) + ' no total).</p>';
+    if (boas) h += '<p>Você recusou <b>' + boas + '</b> que ' + (boas === 1 ? 'pagava' : 'pagavam') + ' no ritmo da meta.</p>';
+    if (!ruins && !boas && ac + re > 0) h += '<p>Suas decisões bateram com a conta: nenhuma aceita abaixo do custo, nenhuma boa recusada.</p>';
+    h += '<p class="muted small">Para marcar na hora, segure o dedo no aviso da oferta e toque em Aceitei ou Recusei; isso é só o registro do app, nada acontece na Uber. Sem marcar, o app descobre quando o relatório do dia é importado: se uma corrida começou até 3 minutos depois ou antes da oferta, ela conta como aceita.</p>';
+    el.hidden = false; el.innerHTML = h;
+  }
   function renderMinimo(lista) {
     var d = diaMedio(lista), el = $('#minimo');
     if (!d || d.kmCorrDia < 5) { el.hidden = true; return; }
@@ -1080,7 +1101,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
@@ -1468,7 +1489,29 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     importar(new File([u8], nome || 'relatorio.pdf', { type: 'application/pdf' }));
     return true;
   };
+  // Oferta avaliada pelo print e a resposta "Aceitei"/"Recusei" do aviso: ficam em documentos of-<número>.
+  var respOferta = {};
+  function lancarOferta(l) {
+    var oid = String(l.oid || ''); if (!/^\d{6,14}$/.test(oid)) return true;
+    var id = 'of-' + oid, atual = docs.filter(function (d) { return d.id === id; })[0], reg;
+    if (l.tipo === 'resposta') {
+      respOferta[oid] = !!l.aceita;
+      if (!atual) return true;
+      reg = Object.assign({}, atual, { aceita: !!l.aceita }); delete reg.id;
+      salvar(id, reg).then(render).catch(function () { });
+      return true;
+    }
+    if (!(l.valor > 0) || !(l.min > 0)) return true;
+    reg = { tipo: 'oferta', valor: Math.round(l.valor * 100) / 100, min: Math.round(l.min), km: Math.round((Number(l.km) || 0) * 10) / 10, veredito: ['nao', 'cobre', 'vale'].indexOf(l.veredito) >= 0 ? l.veredito : '',
+      hora: Math.round(Number(l.hora) || 0), data: /^\d{4}-\d\d-\d\d$/.test(l.data || '') ? l.data : iso(hoje()) };
+    if (oid in respOferta) reg.aceita = respOferta[oid];
+    salvar(id, reg).then(function () {
+      if (oid in respOferta && reg.aceita !== respOferta[oid]) return salvar(id, Object.assign({}, reg, { aceita: respOferta[oid] }));
+    }).then(render).catch(function () { });
+    return true;
+  }
   window.kmLancar = function (l) {
+    if (usuario && l && (l.tipo === 'oferta' || l.tipo === 'resposta')) return lancarOferta(l);
     if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
     var print = l.origem === 'print';
     var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: /^\d{4}-\d\d-\d\d$/.test(l.data || '') ? l.data : iso(hoje()), origem: print ? 'print' : 'voz' };
@@ -1610,7 +1653,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '26';
+  var VERSAO = '27';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

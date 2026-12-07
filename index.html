@@ -604,6 +604,11 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         '<div><span>Custo por km</span><b class="c">' + BRL.format(c.custoKm) + '</b></div>' +
         '<div><span>Lucro por km</span><b class="' + (c.lucroKm < 0 ? 'c' : 'g') + '">' + reais(c.lucroKm) + '</b></div></div>';
     }
+    if (!c.kml) {
+      var gk = gasKm(lista), inf = Number(cfg().kmL) || 0;
+      h += '<p>' + (inf ? 'Consumo informado: <b class="n">' + N1.format(inf) + ' km/l</b>' + (gk ? ', gasolina a <b class="n">' + BRL.format(gk) + '</b> por km' : '') + '. ' : '') +
+        '<button type="button" class="link" data-novo="consumo">' + (inf ? 'Trocar' : 'Informar o consumo do carro') + '</button></p>';
+    }
     var km = kms(), tk = 0, tg = 0, nd = 0, porData = {};
     lista.forEach(function (x) { if (x.tipo === 'ganho') porData[x.data] = (porData[x.data] || 0) + x.valor; });
     Object.keys(km).forEach(function (d) { if (porData[d] > 0) { tk += km[d]; tg += porData[d]; nd++; } });
@@ -1130,7 +1135,28 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var custoDia = ganho / n * (taxa || 0) + fixoDia, m = meta(), dm = diaMedio(lista), r = { n: n };
     if (!(minCorr > 0)) return null;
     r.custoMin = custoDia / (minCorr / n); r.metaMin = m ? m / (minCorr / n) : null;
+    // Conta com a gasolina do trajeto: o que sobra da oferta depois da gasolina precisa pagar os fixos (por minuto) e, para valer, o ritmo da meta já sem gasolina.
+    r.gasKm = gasKm(lista); r.fixoMin = fixoDia / (minCorr / n); r.metaLiqMin = m && taxa != null && taxa < 0.9 ? m * (1 - taxa) / (minCorr / n) : null;
     if (dm && dm.kmCorrDia >= 5) { r.custoKm = dm.custoDia / dm.kmCorrDia; r.metaKm = m ? m / dm.kmCorrDia : null; }
+    return r;
+  }
+  // Gasolina por km: preço médio do litro nos abastecimentos com litros, dividido pelo consumo (medido pelo painel, ou o que você informou).
+  function gasKm(lista) {
+    var v = 0, l = 0; lista.forEach(function (x) { if (x.tipo === 'gasolina' && x.litros > 0 && x.valor > 0) { v += x.valor; l += x.litros; } });
+    var kml = carro(lista).kml || Number(cfg().kmL) || 0;
+    return l > 0 && kml > 0 ? v / l / kml : null;
+  }
+  // O veredito de uma oferta. Com km e gasolina por km, desconta a gasolina do trajeto; sem isso, compara só o valor por minuto.
+  function julgar(l, valor, min, km) {
+    var r = { pm: valor / min, pk: km > 0 ? valor / km : null };
+    if (km > 0 && l.gasKm > 0 && l.fixoMin > 0) {
+      r.gas = km * l.gasKm; r.sobra = valor - r.gas; r.lm = r.sobra / min;
+      r.v = r.lm < l.fixoMin ? 'nao' : l.metaLiqMin && r.lm >= l.metaLiqMin ? 'vale' : 'cobre';
+      return r;
+    }
+    var prejuizo = r.pm < l.custoMin || (r.pk != null && l.custoKm && r.pk < l.custoKm);
+    var bate = l.metaMin && r.pm >= l.metaMin && (r.pk == null || !l.metaKm || r.pk >= l.metaKm);
+    r.v = prejuizo ? 'nao' : bate ? 'vale' : 'cobre';
     return r;
   }
   function abrirOferta() {
@@ -1147,12 +1173,17 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var l = limites(itens()), res = $('#o-res'); if (!l || !res) return;
     var valor = num($('#o-valor').value, 'money'), min = num($('#o-min').value, 'dec'), km = num($('#o-km').value, 'dec');
     if (!(valor > 0) || !(min > 0)) { res.innerHTML = ''; return; }
-    var pm = valor / min, pk = km > 0 ? valor / km : null;
-    var prejuizo = pm < l.custoMin || (pk != null && l.custoKm && pk < l.custoKm);
-    var bate = l.metaMin && pm >= l.metaMin && (pk == null || !l.metaKm || pk >= l.metaKm);
+    var j = julgar(l, valor, min, km), pm = j.pm, pk = j.pk, prejuizo = j.v === 'nao', bate = j.v === 'vale';
     var h = '<p style="font-size:20px;margin:14px 0 6px"><b class="' + (prejuizo ? 'c' : 'g') + '">' + (prejuizo ? 'Não vale: fica abaixo do seu custo' : bate ? 'Vale: paga no ritmo da meta' : 'Cobre o custo, mas fica abaixo da meta') + '</b></p>';
-    h += '<div class="grade n"><div><span>Por minuto</span><b>' + BRL.format(pm) + '</b><small class="muted" style="display:block">custo ' + BRL.format(l.custoMin) + (l.metaMin ? ' · meta ' + BRL.format(l.metaMin) : '') + '</small></div>' +
-      (pk != null ? '<div><span>Por km</span><b>' + BRL.format(pk) + '</b>' + (l.custoKm ? '<small class="muted" style="display:block">custo ' + BRL.format(l.custoKm) + (l.metaKm ? ' · meta ' + BRL.format(l.metaKm) : '') + '</small>' : '<small class="muted" style="display:block">sem km medidos ainda para comparar</small>') + '</div>' : '') + '</div>';
+    if (j.gas != null) {
+      h += '<div class="grade n"><div><span>Gasolina do trajeto</span><b class="c">' + BRL.format(j.gas) + '</b></div>' +
+        '<div><span>Sobra</span><b class="' + (j.sobra < 0 ? 'c' : 'g') + '">' + reais(j.sobra) + '</b></div>' +
+        '<div><span>Sobra por minuto</span><b>' + reais(j.lm) + '</b><small class="muted" style="display:block">fixos ' + BRL.format(l.fixoMin) + (l.metaLiqMin ? ' · meta ' + BRL.format(l.metaLiqMin) : '') + '</small></div></div>' +
+        '<p class="muted small">Gasolina a ' + BRL.format(l.gasKm) + ' por km. O que sobra depois dela precisa pagar os custos fixos do tempo gasto; para valer, precisa chegar no ritmo da sua meta já sem a gasolina. O caminho de volta vazio não entra nesta conta.</p>';
+    } else {
+      h += '<div class="grade n"><div><span>Por minuto</span><b>' + BRL.format(pm) + '</b><small class="muted" style="display:block">custo ' + BRL.format(l.custoMin) + (l.metaMin ? ' · meta ' + BRL.format(l.metaMin) : '') + '</small></div>' +
+        (pk != null ? '<div><span>Por km</span><b>' + BRL.format(pk) + '</b>' + (l.custoKm ? '<small class="muted" style="display:block">custo ' + BRL.format(l.custoKm) + (l.metaKm ? ' · meta ' + BRL.format(l.metaKm) : '') + '</small>' : '<small class="muted" style="display:block">informe o consumo do carro, em Desempenho, para descontar a gasolina</small>') + '</div>' : '') + '</div>';
+    }
     res.innerHTML = h;
   }
   function campo(id, rotulo, dica, valor) {
@@ -1196,6 +1227,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
     } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
+    } else if (tipo === 'consumo') { t = 'Consumo do carro'; corpo = campo('f-valor', 'Quantos km o carro faz por litro', '(o que o painel marca, na cidade)', cfg().kmL ? br(Number(cfg().kmL)) : '');
     } else if (tipo === 'metames') { t = 'Meta do mês'; corpo = campo('f-valor', 'Quanto você quer que sobre no mês (R$)', '(depois de gasolina e custos fixos)', cfg().metaMes ? String(cfg().metaMes) : '');
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
     mostrar('<h2 style="font-size:17px">' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
@@ -1213,7 +1245,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     erro.textContent = '';
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
-    if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
+    if (tipoForm === 'consumo') { if (valor < 3 || valor > 40) return falha('Digite os km por litro. Exemplo: 9,4'); id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', kmL: valor }); }
+    else if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
     else if (tipoForm === 'metames') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaMes: valor }); }
     else if (tipoForm === 'reserva') { id = 'fixo-reserva'; reg = { tipo: 'fixo', nome: 'Reserva de manutenção', valor: valor, periodo: 'mes', reserva: true, desde: reserva() ? reserva().desde : iso(hoje()) }; }
     else if (tipoForm === 'fixo' && editId) {
@@ -1541,7 +1574,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === dia) { ganho += x.valor; n += x.viagens.length || x.corridas || 1; } });
     var fixoDia = fixos().reduce(function (a, f) { return a + porDia(f); }, 0), l = limites(lista) || {};
     var p = { dia: dia, ganho: Math.round(ganho * 100) / 100, n: n, meta: meta() || 0, cobre: taxa != null && taxa < 0.9 ? Math.round(fixoDia / (1 - taxa) * 100) / 100 : 0 };
-    ['custoMin', 'metaMin', 'custoKm', 'metaKm'].forEach(function (k) { if (l[k] > 0) p[k] = Math.round(l[k] * 1000) / 1000; });
+    ['custoMin', 'metaMin', 'custoKm', 'metaKm', 'gasKm', 'fixoMin', 'metaLiqMin'].forEach(function (k) { if (l[k] > 0) p[k] = Math.round(l[k] * 1000) / 1000; });
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
   }
@@ -1653,7 +1686,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '27';
+  var VERSAO = '28';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -1470,11 +1470,13 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   };
   window.kmLancar = function (l) {
     if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
-    var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: iso(hoje()), origem: 'voz' };
+    var print = l.origem === 'print';
+    var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: /^\d{4}-\d\d-\d\d$/.test(l.data || '') ? l.data : iso(hoje()), origem: print ? 'print' : 'voz' };
     if (l.tipo === 'gasolina' && l.litros > 0) reg.litros = l.litros;
     if (l.tipo === 'gasto') reg.cat = 'Outro';
     var nomes = { ganho: 'Ganho', gasolina: 'Gasolina', gasto: 'Gasto' };
     salvar('l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg).then(function () {
+      if (print) { render(); return; }   // corrida lida do print: entra calada, sem tirar você da tela
       diaSel = reg.data; semana = segundaDe(deIso(reg.data)); irPara('inicio'); render();
       mostrar('<h2 style="font-size:17px">Lançado</h2><p>' + nomes[l.tipo] + ' de ' + BRL.format(reg.valor) + (reg.litros ? ', ' + N1.format(reg.litros) + ' litros' : '') + ', hoje.</p><p class="muted small">Toque no lançamento para corrigir ou apagar.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
     }).catch(function () {
@@ -1591,7 +1593,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '24';
+  var VERSAO = '25';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

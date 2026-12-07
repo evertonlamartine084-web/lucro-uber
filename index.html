@@ -123,6 +123,8 @@ input[type="date"] { font-size: 17px; font-weight: 400; }
 .origem .sub { padding-left: 12px; }
 .faixa.larga { grid-template-columns: 104px 1fr 84px; }
 .faixa { display: grid; grid-template-columns: 76px 1fr 84px; gap: 10px; align-items: center; }
+#mapa-area { height: 340px; margin: 10px -16px 0; background: var(--nevoa); }
+.faixa small.al { color: var(--gasto); }
 .faixa small { display: block; color: var(--muted); font-size: 12px; }
 .faixa b { text-align: right; }
 .bloco { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -311,7 +313,10 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       <section class="card" id="mes" aria-label="Resumo do mês"></section>
     </div>
     <div class="tela" data-nome="horas" hidden>
+      <section class="card" id="minimo" aria-label="Seu mínimo"></section>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
+      <section class="card" id="vazio" aria-label="Km sem corrida"></section>
+      <section class="card" id="mapa" aria-label="Onde rende"></section>
       <section class="card" id="origem" aria-label="De onde veio o ganho"></section>
       <section class="card" id="tipos" aria-label="Tipos de corrida"></section>
     </div>
@@ -656,6 +661,139 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     }
     $('#reserva').innerHTML = h;
   }
+  /* GPS-INICIO: o que sai do trajeto gravado pelo app de iPhone (campo t do documento km: [minuto, metros, lat, lon]). */
+  function viagensPorDia(lista) {
+    var m = {}; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.viagens.length) m[x.data] = (m[x.data] || []).concat(x.viagens); });
+    return m;
+  }
+  function emCorrida(v) {   // minutos do dia em que havia corrida (do pedido ao fim)
+    var s = {}; v.forEach(function (t) { if (t[1] > t[0]) for (var m = Math.max(0, t[0]); m <= t[1] && m < 1440; m++) s[m] = 1; });
+    return s;
+  }
+  // Km em corrida e sem corrida, no total e por faixa de 2 horas, nos dias que têm trajeto e relatório.
+  function ocupacao(lista) {
+    var vd = viagensPorDia(lista), r = { corr: 0, vazio: 0, dias: 0, blocos: [] }, i;
+    for (i = 0; i < 12; i++) r.blocos.push({ k: i, corr: 0, vazio: 0 });
+    docs.forEach(function (d) {
+      if (d.tipo !== 'km' || !Array.isArray(d.t) || !d.t.length || !vd[d.data]) return;
+      var s = emCorrida(vd[d.data]); r.dias++;
+      d.t.forEach(function (p) {
+        var km = p[1] / 1000, b = r.blocos[bloco2h(p[0])];
+        if (s[p[0]]) { r.corr += km; b.corr += km; } else { r.vazio += km; b.vazio += km; }
+      });
+    });
+    return r;
+  }
+  // Custos e volumes de um dia médio de trabalho, nos dias que têm km e ganho.
+  function diaMedio(lista) {
+    var km = kms(), vd = viagensPorDia(lista), oc = ocupacao(lista), r = { n: 0, km: 0, ganho: 0, minCorr: 0, minRod: 0, nMin: 0 };
+    var porData = {}; lista.forEach(function (x) { if (x.tipo === 'ganho') porData[x.data] = (porData[x.data] || 0) + x.valor; });
+    Object.keys(km).forEach(function (d) {
+      if (!(porData[d] > 0)) return;
+      r.n++; r.km += km[d]; r.ganho += porData[d];
+      if (vd[d]) { r.nMin++; r.minRod += minutos(vd[d]); vd[d].forEach(function (t) { if (t[1] > t[0]) r.minCorr += t[1] - t[0]; }); }
+    });
+    if (!r.n || taxa == null) return null;
+    var fixoDia = fixos().reduce(function (a, f) { return a + porDia(f); }, 0), gasDia = r.ganho * taxa / r.n;
+    r.custoDia = gasDia + fixoDia;
+    r.fracao = oc.corr + oc.vazio > 5 ? oc.corr / (oc.corr + oc.vazio) : null;   // parte dos km que é em corrida
+    r.kmCorrDia = r.km / r.n * (r.fracao || 1);
+    r.minCorrDia = r.nMin ? r.minCorr / r.nMin : 0;
+    r.custoHora = r.nMin && r.minRod > 0 ? r.custoDia / (r.minRod / r.nMin / 60) : null;
+    return r;
+  }
+  function renderMinimo(lista) {
+    var d = diaMedio(lista), el = $('#minimo');
+    if (!d || d.kmCorrDia < 5) { el.hidden = true; return; }
+    el.hidden = false;
+    var m = meta(), h = '<h3>Seu mínimo para aceitar</h3><div class="grade n">' +
+      '<div><span>Por km, para não ter prejuízo</span><b class="c">' + BRL.format(d.custoDia / d.kmCorrDia) + '</b></div>' +
+      (d.minCorrDia > 0 ? '<div><span>Por minuto, para não ter prejuízo</span><b class="c">' + BRL.format(d.custoDia / d.minCorrDia) + '</b></div>' : '') +
+      (m ? '<div><span>Por km, para bater a meta</span><b class="g">' + BRL.format(m / d.kmCorrDia) + '</b></div>' : '') +
+      (m && d.minCorrDia > 0 ? '<div><span>Por minuto, para bater a meta</span><b class="g">' + BRL.format(m / d.minCorrDia) + '</b></div>' : '') + '</div>';
+    h += '<p class="muted small">Divida o valor da oferta pelos km (ou pelos minutos) e compare. Conta feita com ' + d.n + (d.n === 1 ? ' dia' : ' dias') + ' de km medidos: gasolina e custos fixos de um dia, divididos pelos km ' +
+      (d.fracao ? 'em corrida (' + Math.round(d.fracao * 100) + '% do que você roda)' : 'que você roda (ainda sem separar os km sem corrida)') + ' e pelos minutos em corrida.</p>';
+    el.innerHTML = h;
+  }
+  function renderVazio(lista) {
+    var o = ocupacao(lista), el = $('#vazio'), tot = o.corr + o.vazio;
+    if (tot < 5) { el.hidden = true; return; }
+    el.hidden = false;
+    var h = '<h3>Km sem corrida</h3><div class="grade n"><div><span>Sem corrida</span><b class="c">' + Math.round(o.vazio / tot * 100) + '%</b></div>' +
+      '<div><span>Km sem corrida</span><b>' + N0.format(o.vazio) + '</b></div><div><span>Km em corrida</span><b>' + N0.format(o.corr) + '</b></div>' +
+      (taxa != null && diaMedio(lista) ? '<div><span>Gasolina sem corrida</span><b class="c">' + BRL0.format(o.vazio * diaMedio(lista).ganho * taxa / diaMedio(lista).km) + '</b></div>' : '') + '</div>';
+    var bl = o.blocos.filter(function (b) { return b.corr + b.vazio >= 3; });
+    if (bl.length > 1) {
+      h += '<div class="bloco"><h3>Por horário</h3>';
+      bl.forEach(function (b) {
+        var pv = b.vazio / (b.corr + b.vazio) * 100;
+        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h</span><div><div class="barra"><i style="width:' + pv.toFixed(1) + '%;background:var(--gasto)"></i></div>' +
+          '<small class="n">' + N0.format(b.vazio) + ' km sem corrida de ' + N0.format(b.corr + b.vazio) + '</small></div><b class="n">' + Math.round(pv) + '%</b></div>';
+      });
+      h += '</div>';
+    }
+    h += '<p class="muted small">Em corrida vai do pedido até o fim da viagem, então inclui o caminho até o passageiro. Sem corrida é todo o resto: esperando, voltando, indo para casa. ' + o.dias + (o.dias === 1 ? ' dia' : ' dias') + ' com trajeto e relatório.</p>';
+    el.innerHTML = h;
+  }
+  // Agrupa em quadras de cerca de 1 km: onde as corridas começaram (e quanto pagaram) e onde você ficou esperando.
+  function lugares(lista) {
+    var vd = viagensPorDia(lista), cel = {};
+    function c(lat, lon) { var k = lat.toFixed(2) + ',' + lon.toFixed(2); return cel[k] || (cel[k] = { lat: +lat.toFixed(2), lon: +lon.toFixed(2), valor: 0, min: 0, n: 0, espera: 0 }); }
+    docs.forEach(function (d) {
+      if (d.tipo !== 'km' || !Array.isArray(d.t) || !d.t.length || !vd[d.data]) return;
+      var t = d.t.slice().sort(function (a, b) { return a[0] - b[0]; }), s = emCorrida(vd[d.data]);
+      function em(min) { var a = null; for (var i = 0; i < t.length && t[i][0] <= min; i++) a = t[i]; return a && min - a[0] <= 20 ? a : null; }
+      vd[d.data].forEach(function (v) { if (v[1] <= v[0]) return; var p = em(v[0]); if (!p) return; var o = c(p[2], p[3]); o.valor += v[2]; o.min += v[1] - v[0]; o.n++; });
+      sessoes(vd[d.data]).forEach(function (se) { for (var m = Math.max(0, se[0]); m < se[1] && m < 1440; m++) { if (s[m]) continue; var p = em(m); if (p) c(p[2], p[3]).espera++; } });
+    });
+    return Object.keys(cel).map(function (k) { return cel[k]; });
+  }
+  var mapaL = null;
+  function renderMapa(lista) {
+    var ls = lugares(lista), el = $('#mapa');
+    if (!ls.length) { el.hidden = true; return; }
+    el.hidden = false;
+    if (!$('#mapa-area')) el.innerHTML = '<h3>Onde rende</h3><button type="button" class="link" data-mapa="1">Abrir o mapa</button><div id="mapa-area" hidden></div>' +
+      '<p class="muted small">Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
+    if (mapaL) desenharMapa(ls);
+  }
+  async function abrirMapa() {
+    var a = $('#mapa-area'); a.hidden = false; $('[data-mapa]').hidden = true;
+    try {
+      if (!window.L) {
+        var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+        await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js');
+      }
+      mapaL = L.map(a, { attributionControl: true, zoomControl: false });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap' }).addTo(mapaL);
+      mapaL.camada = L.layerGroup().addTo(mapaL);
+      desenharMapa(lugares(itens()));
+    } catch (e) { a.innerHTML = '<p class="muted" style="padding:16px">Não consegui carregar o mapa. Confira a internet e tente de novo.</p>'; }
+  }
+  function desenharMapa(ls) {
+    mapaL.camada.clearLayers();
+    var maxV = Math.max.apply(null, ls.map(function (o) { return o.valor; }).concat([1])), pts = [];
+    ls.forEach(function (o) {
+      pts.push([o.lat, o.lon]);
+      if (o.espera >= 10) L.circleMarker([o.lat, o.lon], { radius: Math.min(26, 8 + o.espera / 6), color: '#B84E08', weight: 2, fill: false, dashArray: '4 4' }).addTo(mapaL.camada).bindPopup('Esperando aqui: ' + hm(o.espera));
+      if (o.n) L.circleMarker([o.lat, o.lon], { radius: 6 + 16 * Math.sqrt(o.valor / maxV), color: '#1457D9', weight: 1, fillColor: '#1457D9', fillOpacity: .55 }).addTo(mapaL.camada)
+        .bindPopup(o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' · ' + BRL0.format(o.valor) + (o.min > 0 ? ' · ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
+    });
+    if (pts.length) mapaL.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+  }
+  // Hora de parar: a primeira faixa de horário, daqui para a frente, em que o seu ganho por hora costuma ficar abaixo do custo por hora.
+  function horaDeParar(lista) {
+    var d = diaMedio(lista); if (!d || !d.custoHora) return null;
+    var agora = new Date(), b0 = Math.floor(agora.getHours() / 2);
+    for (var k = b0 + 1; k < 12; k++) { var b = est.blocos[k]; if (b.min >= 60 && b.ph > 0 && b.ph < d.custoHora) return { min: k * 120, ph: b.ph, custo: d.custoHora }; }
+    return null;
+  }
+  function avisoParar() {
+    if (!NATIVO || !kmEstado) return;
+    var p = kmEstado.rodando ? horaDeParar(itens()) : null;
+    nativo(p ? 'avisar|' + p.min + '|Depois das ' + p.min / 60 + 'h você costuma fazer ' + BRL0.format(p.ph) + ' por hora, e rodar custa ' + BRL0.format(p.custo) + ' por hora.' : 'avisar|-1|');
+  }
+  /* GPS-FIM */
   function renderHoras(lista) {
     var comHora = lista.filter(function (x) { return x.tipo === 'ganho' && x.viagens.length; }), h = '<h3>Ganho por hora</h3>';
     if (!comHora.length) {
@@ -685,9 +823,10 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var bons = blocos.map(function (b, k) { b.k = k; b.ph = b.min >= 30 ? b.valor / (b.min / 60) : 0; return b; }).filter(function (b) { return b.min >= 30; });
     if (bons.length) {
       var max = Math.max.apply(null, bons.map(function (b) { return b.ph; })), melhor = bons.length > 1 ? bons.filter(function (b) { return b.ph === max; })[0] : null;
+      var dm = diaMedio(lista), cHora = dm && dm.custoHora;
       h += '<div class="bloco"><h3>Horários</h3>';
       bons.forEach(function (b) {
-        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h' + (b === melhor ? '<small>melhor</small>' : '') + '</span>' +
+        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h' + (b === melhor ? '<small>melhor</small>' : cHora && b.ph < cHora ? '<small class="al">abaixo do custo</small>' : '') + '</span>' +
           '<div><div class="barra"><i style="width:' + (max > 0 ? b.ph / max * 100 : 0).toFixed(1) + '%"></i></div><small class="n">' + hm(b.min) + ' rodando · ' + b.corridas + (b.corridas === 1 ? ' corrida' : ' corridas') + '</small></div>' +
           '<b class="n">' + BRL0.format(b.ph) + '/h</b></div>';
       });
@@ -705,6 +844,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         '<b class="n">' + BRL0.format(w.ph) + '/h</b></div>';
     });
     h += '</div>';
+    var dm2 = diaMedio(lista);
+    if (dm2 && dm2.custoHora) h += '<p class="muted small">Rodar custa cerca de ' + BRL0.format(dm2.custoHora) + ' por hora (gasolina e custos fixos). Horário que rende menos que isso aparece como "abaixo do custo".</p>';
     h += '<p class="muted small">O tempo vai do pedido da primeira corrida ao fim da última; pausa de mais de 1 hora entre corridas não conta. ' +
       'Promoções entram no valor por hora do dia, mas não nos horários. ' + (lst.length < 5 ? 'Com ' + lst.length + (lst.length === 1 ? ' dia' : ' dias') + ' de relatório, os horários ainda são só um indício.' : '') + '</p>';
     $('#horas').innerHTML = h;
@@ -869,7 +1010,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
@@ -1183,15 +1324,33 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         var d = dias[i], km = Math.round(kmEstado.dias[d].km * 10) / 10, id = 'km-' + d;
         var atual = docs.filter(function (x) { return x.id === id; })[0], antes = atual ? Number(atual.km) || 0 : 0;
         if (km < 0.1 || Math.abs(km - antes) < (kmEstado.rodando ? 0.5 : 0.1)) continue;
-        await salvar(id, { tipo: 'km', data: d, km: km, min: Math.round(kmEstado.dias[d].min), origem: 'gps' });
+        var reg = { tipo: 'km', data: d, km: km, min: Math.round(kmEstado.dias[d].min), origem: 'gps' };
+        if (atual && Array.isArray(atual.t)) reg.t = atual.t;
+        await salvar(id, reg);
         mudou = true;
       }
       if (mudou && !kmEstado.rodando) render();
     } catch (e) { }
     kmGravando = false;
+    if (!kmEstado.rodando) nativo('trilha');
   }
+  window.kmTrilha = async function (tr) {
+    if (!usuario) return;
+    try {
+      var mudou = false, dias = Object.keys(tr);
+      for (var i = 0; i < dias.length; i++) {
+        var d = dias[i], id = 'km-' + d, atual = docs.filter(function (x) { return x.id === id; })[0], t = tr[d];
+        if (!atual || !t.length || (Array.isArray(atual.t) && atual.t.length === t.length && JSON.stringify(atual.t[t.length - 1]) === JSON.stringify(t[t.length - 1]))) continue;
+        var novo = Object.assign({}, atual, { t: t }); delete novo.id;
+        await salvar(id, novo); mudou = true;
+      }
+      if (mudou) render();
+    } catch (e) { }
+  };
   window.kmNativo = function (e) {
+    var antes = kmEstado && kmEstado.rodando;
     kmEstado = e; pintarRodar();
+    if (antes !== e.rodando) avisoParar();
     if (e.aviso && e.aviso !== kmAviso) mostrar('<h2>GPS</h2><p>' + esc(e.aviso) + '</p><div class="acoes"><button type="button" data-cancelar="1">Entendi</button></div>');
     kmAviso = e.aviso || null;
     guardarKm();
@@ -1290,7 +1449,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '19';
+  var VERSAO = '20';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1310,6 +1469,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var b = e.target.closest('button'); if (!b) return;
     setTimeout(arrumar, 0);
     if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
+    if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.plano) { mudarPlano(b.dataset.plano); return; }

@@ -307,6 +307,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       <button type="button" id="rodar" hidden></button>
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
       <section class="card" id="dia" aria-label="Dia escolhido"></section>
+      <section class="card" id="agora" aria-label="Agora" hidden></section>
     </div>
     <div class="tela" data-nome="mes" hidden>
       <section class="card" id="calendario" aria-label="Calendário do mês"></section>
@@ -736,17 +737,65 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     el.innerHTML = h;
   }
   // Agrupa em quadras de cerca de 1 km: onde as corridas começaram (e quanto pagaram) e onde você ficou esperando.
-  function lugares(lista) {
+  function lugares(lista, bloco) {
     var vd = viagensPorDia(lista), cel = {};
     function c(lat, lon) { var k = lat.toFixed(2) + ',' + lon.toFixed(2); return cel[k] || (cel[k] = { lat: +lat.toFixed(2), lon: +lon.toFixed(2), valor: 0, min: 0, n: 0, espera: 0 }); }
     docs.forEach(function (d) {
       if (d.tipo !== 'km' || !Array.isArray(d.t) || !d.t.length || !vd[d.data]) return;
       var t = d.t.slice().sort(function (a, b) { return a[0] - b[0]; }), s = emCorrida(vd[d.data]);
       function em(min) { var a = null; for (var i = 0; i < t.length && t[i][0] <= min; i++) a = t[i]; return a && min - a[0] <= 20 ? a : null; }
-      vd[d.data].forEach(function (v) { if (v[1] <= v[0]) return; var p = em(v[0]); if (!p) return; var o = c(p[2], p[3]); o.valor += v[2]; o.min += v[1] - v[0]; o.n++; });
-      sessoes(vd[d.data]).forEach(function (se) { for (var m = Math.max(0, se[0]); m < se[1] && m < 1440; m++) { if (s[m]) continue; var p = em(m); if (p) c(p[2], p[3]).espera++; } });
+      vd[d.data].forEach(function (v) { if (v[1] <= v[0] || (bloco != null && bloco2h(v[0]) !== bloco)) return; var p = em(v[0]); if (!p) return; var o = c(p[2], p[3]); o.valor += v[2]; o.min += v[1] - v[0]; o.n++; });
+      sessoes(vd[d.data]).forEach(function (se) { for (var m = Math.max(0, se[0]); m < se[1] && m < 1440; m++) { if (s[m] || (bloco != null && bloco2h(m) !== bloco)) continue; var p = em(m); if (p) c(p[2], p[3]).espera++; } });
     });
     return Object.keys(cel).map(function (k) { return cel[k]; });
+  }
+  // Distância em km entre dois pontos [lat, lon], em linha reta.
+  function distKm(a, b) {
+    var R = 6371, r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function rumo(a, b) {
+    var g = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
+    return ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][Math.round(((g + 360) % 360) / 45) % 8];
+  }
+  var RUA = 1.35;   // quanto o caminho pela rua costuma ser maior que a linha reta
+  // Início: onde esperar neste horário e quanto custa voltar para casa. Só aparece quando há dado para isso.
+  function renderAgora(lista) {
+    var el = $('#agora'), aqui = kmEstado && kmEstado.aqui, casa = cfg().casa, h = '';
+    var k = Math.floor(new Date().getHours() / 2);
+    var ls = lugares(lista, k).filter(function (o) { return o.n >= 3; });
+    ls.forEach(function (o) { o.ph = o.valor / ((o.min + o.espera) / 60); });
+    ls.sort(function (a, b) { return b.ph - a.ph; });
+    if (ls.length) {
+      h += '<h3>Onde esperar agora</h3>';
+      ls.slice(0, 3).forEach(function (o) {
+        var onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
+        h += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:flex;flex:1;justify-content:space-between;gap:10px">' +
+          '<span><b>' + onde + '</b><small class="muted" style="display:block">' + o.n + ' corridas · espera de ' + Math.round(o.espera / o.n) + ' min por corrida</small></span><b class="n g">' + BRL0.format(o.ph) + '/h</b></a></div>';
+      });
+      h += '<p class="muted small">Áreas de cerca de 1 km onde, entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h, as suas corridas renderam mais por hora, já contando o tempo parado esperando. Toque para abrir no mapa. Só entra área com 3 corridas ou mais nesse horário.</p>';
+    }
+    var d = diaMedio(lista);
+    if (aqui && casa && d && d.km > 0) {
+      var km = distKm(aqui, casa) * RUA, gasKm = d.ganho * taxa / d.km, ganhoKm = d.ganho / (d.km * (d.fracao || 1));
+      if (km >= 1) {
+        h += '<div class="bloco"><h3>Voltar para casa</h3><div class="grade n"><div><span>Distância</span><b>' + N0.format(km) + ' km</b></div>' +
+          '<div><span>Gasolina, voltando vazio</span><b class="c">' + BRL.format(km * gasKm) + '</b></div>' +
+          '<div><span>Uma corrida nesse caminho paga cerca de</span><b class="g">' + BRL0.format(km * ganhoKm) + '</b></div></div>' +
+          '<p><b>' + (km >= 4 ? 'Vale ligar o destino da Uber.' : 'Perto assim, o destino da Uber quase não faz diferença.') + '</b></p>' +
+          '<p class="muted small">Distância em linha reta, aumentada em 35% para aproximar o caminho pela rua. A corrida no caminho é uma estimativa pelo seu ganho médio por km em corrida; o destino da Uber pode demorar a achar passageiro.</p></div>';
+      }
+    }
+    if (aqui && NATIVO) h += '<div><button type="button" class="link" data-casa="1">' + (casa ? 'Trocar o lugar de casa para onde estou agora' : 'Marcar este lugar como casa') + '</button></div>';
+    el.hidden = !h; el.innerHTML = h;
+  }
+  function marcarCasa() {
+    var aqui = kmEstado && kmEstado.aqui; if (!aqui) return;
+    var reg = Object.assign(cfg(), { tipo: 'config', casa: [Math.round(aqui[0] * 1000) / 1000, Math.round(aqui[1] * 1000) / 1000] });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render();
+    salvar('config', reg).catch(function () { });
   }
   var mapaL = null;
   function renderMapa(lista) {
@@ -1010,7 +1059,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
@@ -1347,10 +1396,26 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (mudou) render();
     } catch (e) { }
   };
+  // PDF que chegou pelo "Compartilhar" do iPhone: o app nativo entrega o arquivo e a importação segue a de sempre.
+  window.kmArquivo = function (b64, nome) {
+    if (!usuario) return false;
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    irPara('inicio');
+    importar(new File([u8], nome || 'relatorio.pdf', { type: 'application/pdf' }));
+    return true;
+  };
+  // Dias recentes que já têm relatório importado: o app nativo usa para não lembrar à toa.
+  function avisarImportados() {
+    var dias = {}; itens().forEach(function (x) { if (x.tipo === 'ganho' && x.viagens.length) dias[x.data] = 1; });
+    nativo('importados|' + Object.keys(dias).sort().slice(-5).join(','));
+  }
   window.kmNativo = function (e) {
     var antes = kmEstado && kmEstado.rodando;
     kmEstado = e; pintarRodar();
     if (antes !== e.rodando) avisoParar();
+    if (usuario && !e.rodando) avisarImportados();
+    if (usuario && (e.aqui || !$('#agora').hidden)) { renderAgora(itens()); arrumar(); }
     if (e.aviso && e.aviso !== kmAviso) mostrar('<h2>GPS</h2><p>' + esc(e.aviso) + '</p><div class="acoes"><button type="button" data-cancelar="1">Entendi</button></div>');
     kmAviso = e.aviso || null;
     guardarKm();
@@ -1449,7 +1514,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '20';
+  var VERSAO = '22';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1470,6 +1535,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     setTimeout(arrumar, 0);
     if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
+    if (b.dataset.casa) { marcarCasa(); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.plano) { mudarPlano(b.dataset.plano); return; }

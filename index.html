@@ -439,6 +439,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (!ritmo || diaSel !== iso(hoje())) return '';
     return ' (umas ' + hm(falta / ritmo * 60) + ' rodando)';
   }
+  // Km de cada dia: documentos {tipo: 'km', data, km} gravados pelo app de km do iPhone (pasta ios/).
+  function kms() { var m = {}; docs.forEach(function (d) { if (d.tipo === 'km' && Number(d.km) > 0) m[String(d.data).slice(0, 10)] = Number(d.km); }); return m; }
   function porDia(f) { return f.periodo === 'ano' ? Number(f.valor) / 365 : Number(f.valor) * 12 / 365; }
   function custoFixo(de, ate, inteiro) {
     var fim = inteiro ? ate : iso(hoje()), total = 0; if (ate < fim) fim = ate;
@@ -526,6 +528,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (s.gasto > 0) conta += lin('Outros gastos', '−' + BRL.format(s.gasto));
     if (s.fixo > 0) conta += lin('Custos fixos do dia', '−' + BRL.format(s.fixo));
     if (emp > 0) conta += lin('Ponto de equilíbrio do dia', BRL0.format(emp));
+    var kmd = kms()[diaSel];
+    if (kmd) conta += lin('Km rodados', N0.format(kmd) + ' km' + (s.ganho > 0 ? ' · ' + BRL.format(s.ganho / kmd) + ' por km' : ''));
     if (md >= 20) conta += lin('Tempo rodando', hm(md) + ' · ' + BRL0.format(s.ganho / (md / 60)) + ' por hora');
     if (conta) h += '<details class="nota"><summary>Conta do dia</summary>' + conta + '</details>';
     $('#dia').innerHTML = h;
@@ -588,6 +592,17 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         '<div><span>Km medidos</span><b>' + N0.format(c.km) + '</b></div>' +
         '<div><span>Custo por km</span><b class="c">' + BRL.format(c.custoKm) + '</b></div>' +
         '<div><span>Lucro por km</span><b class="' + (c.lucroKm < 0 ? 'c' : 'g') + '">' + reais(c.lucroKm) + '</b></div></div>';
+    }
+    var km = kms(), tk = 0, tg = 0, nd = 0, porData = {};
+    lista.forEach(function (x) { if (x.tipo === 'ganho') porData[x.data] = (porData[x.data] || 0) + x.valor; });
+    Object.keys(km).forEach(function (d) { if (porData[d] > 0) { tk += km[d]; tg += porData[d]; nd++; } });
+    if (tk > 0) {
+      h += '<div class="bloco"><h3>Km rodados</h3><div class="grade n">' +
+        '<div><span>Ganho por km</span><b class="g">' + BRL.format(tg / tk) + '</b></div>' +
+        (taxa != null ? '<div><span>Gasolina por km</span><b class="c">' + BRL.format(tg * taxa / tk) + '</b></div>' : '') +
+        '<div><span>Km por dia</span><b>' + N0.format(tk / nd) + '</b></div>' +
+        '<div><span>Km medidos</span><b>' + N0.format(tk) + '</b></div></div>' +
+        '<p class="muted small">Km medidos pelo GPS do celular em ' + nd + (nd === 1 ? ' dia' : ' dias') + ', incluindo o que você rodou sem passageiro.</p></div>';
     }
     $('#carro').innerHTML = h;
   }
@@ -1236,7 +1251,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '17';
+  var VERSAO = '18';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

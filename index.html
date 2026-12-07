@@ -250,6 +250,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
 #menu button { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; min-height: 54px; border-radius: 10px; font-size: 12px; font-weight: 500; text-align: center; color: var(--muted); }
 #menu button[aria-current="page"] { background: none; color: var(--ink); font-weight: 600; }
 #menu button[aria-current="page"]::before { content: ''; position: absolute; top: -8px; left: 50%; width: 28px; margin-left: -14px; height: 3px; border-radius: 2px; background: var(--faixa); }
+#rodar { position: fixed; left: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 21; height: 48px; border-radius: 24px; border: 0; padding: 0 18px; background: var(--ink); color: #fff; font: 600 16px/1 var(--font); box-shadow: 0 6px 18px rgba(27, 31, 39, .24); }
+#rodar.on { background: var(--accent); }
+#rodar b { font: 600 18px/1 var(--num); margin-right: 8px; }
 .fab { position: fixed; right: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 21; width: 60px; height: 60px; border-radius: 30px; border: 0; padding: 0 0 4px; background: var(--faixa); color: var(--ink); font: 500 36px/1 var(--num); box-shadow: 0 6px 18px rgba(27, 31, 39, .24); }
 @media (min-width: 820px) {
   main { max-width: 880px; padding: 20px 24px 60px; }
@@ -299,6 +302,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     <input type="file" id="arquivo" accept="application/pdf,.pdf,application/octet-stream" hidden>
     <section class="card" id="painel" hidden></section>
     <div class="tela" data-nome="inicio">
+      <button type="button" id="rodar" hidden></button>
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
       <section class="card" id="dia" aria-label="Dia escolhido"></section>
     </div>
@@ -1158,6 +1162,40 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
 
   /* ---------- dados ---------- */
   function gravarLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(docs)); } catch (e) {} }
+  // Dentro do app de iPhone (pasta ios/), o GPS nativo mede os km e avisa a página por window.kmNativo.
+  var NATIVO = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.km, kmEstado = null, kmGravando = false, kmAviso = null;
+  function nativo(acao) { try { NATIVO.postMessage(acao); } catch (e) { } }
+  function pintarRodar() {
+    var b = $('#rodar'); if (!b) return;
+    b.hidden = !NATIVO || !usuario || !kmEstado;
+    if (b.hidden) return;
+    b.className = kmEstado.rodando ? 'on' : '';
+    var km = (kmEstado.dias[iso(hoje())] || {}).km || 0;
+    b.innerHTML = kmEstado.rodando ? '<b>' + N1.format(km) + ' km</b>Parar' : (km >= 0.1 ? '<b>' + N1.format(km) + ' km</b>' : '') + 'Começar a rodar';
+    b.dataset.rodar = kmEstado.rodando ? 'parar' : 'comecar';
+  }
+  async function guardarKm() {
+    if (kmGravando || !usuario || !kmEstado) return;
+    kmGravando = true;
+    try {
+      var mudou = false, dias = Object.keys(kmEstado.dias);
+      for (var i = 0; i < dias.length; i++) {
+        var d = dias[i], km = Math.round(kmEstado.dias[d].km * 10) / 10, id = 'km-' + d;
+        var atual = docs.filter(function (x) { return x.id === id; })[0], antes = atual ? Number(atual.km) || 0 : 0;
+        if (km < 0.1 || Math.abs(km - antes) < (kmEstado.rodando ? 0.5 : 0.1)) continue;
+        await salvar(id, { tipo: 'km', data: d, km: km, min: Math.round(kmEstado.dias[d].min), origem: 'gps' });
+        mudou = true;
+      }
+      if (mudou && !kmEstado.rodando) render();
+    } catch (e) { }
+    kmGravando = false;
+  }
+  window.kmNativo = function (e) {
+    kmEstado = e; pintarRodar();
+    if (e.aviso && e.aviso !== kmAviso) mostrar('<h2>GPS</h2><p>' + esc(e.aviso) + '</p><div class="acoes"><button type="button" data-cancelar="1">Entendi</button></div>');
+    kmAviso = e.aviso || null;
+    guardarKm();
+  };
   async function salvar(id, data) {
     if (col) { await col.doc(id).set(data); return; }
     if (sb) {
@@ -1229,6 +1267,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (r.error) { modo = 'erro'; render(); return; }
     docs = r.data.map(function (l) { return Object.assign({}, l.dados, { id: l.id }); });
     modo = 'nuvem'; render();
+    if (NATIVO) nativo('estado');
   }
   async function autenticar(criar) {
     var email = $('#l-email').value.trim(), senha = $('#l-senha').value, erro = $('#l-erro');
@@ -1251,7 +1290,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '18';
+  var VERSAO = '19';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1270,6 +1309,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     setTimeout(arrumar, 0);
+    if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }
     if (b.dataset.plano) { mudarPlano(b.dataset.plano); return; }

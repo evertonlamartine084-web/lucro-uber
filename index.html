@@ -435,7 +435,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     </div>
     <div class="tela" data-nome="plano" hidden>
       <section class="card" id="plano" aria-label="Planejar a semana"></section>
-      <section class="card" id="evitar" aria-label="Lugares a evitar à noite"></section>
+      <section class="card" id="evitar" aria-label="Lugares marcados"></section>
       <section class="card" id="folga" aria-label="Quanto custa folgar"></section>
     </div>
     <div class="tela" data-nome="carro" hidden>
@@ -1220,15 +1220,16 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     $('#plano').innerHTML = h;
   }
   // Lugares a evitar à noite: o leitor de tela do iPhone avisa quando a oferta cita um deles.
-  function evitar() { var e = cfg().evitar; return e && Array.isArray(e.b) ? e : { b: [], de: 18 }; }
+  function evitar() { var e = cfg().evitar; e = e && Array.isArray(e.b) ? e : { b: [], de: 18 }; if (!Array.isArray(e.n)) e.n = []; return e; }
   function semAcento(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
   function renderEvitar() {
     var el = $('#evitar'); if (!el) return;
-    var e = evitar(), h = '<h3>Lugares a evitar à noite</h3>';
-    if (!e.b.length) h += '<p class="muted">Nenhum lugar na lista.</p>';
-    else h += '<p>A partir das <b class="n">' + e.de + 'h</b>, o aviso da oferta destaca: ' + e.b.map(esc).join(', ') + '.</p>';
-    h += '<p class="muted small">Vale para o leitor de tela do iPhone: quando o endereço de embarque ou de destino cita um desses lugares, das ' + e.de + 'h até as 5h, o aviso começa com EVITAR. O app só avisa; quem aceita ou recusa é você.</p>' +
-      '<div><button type="button" class="link" data-novo="evitar">' + (e.b.length ? 'Mudar a lista' : 'Fazer a lista') + '</button></div>';
+    var e = evitar(), h = '<h3>Lugares marcados</h3>';
+    if (!e.b.length && !e.n.length) h += '<p class="muted">Nenhum lugar na lista.</p>';
+    if (e.b.length) h += '<p><b>⚠️ Evitar</b>, a partir das <b class="n">' + e.de + 'h</b>: ' + e.b.map(esc).join(', ') + '.</p>';
+    if (e.n.length) h += '<p><b>✅ Área nobre</b>, a qualquer hora: ' + e.n.map(esc).join(', ') + '.</p>';
+    h += '<p class="muted small">Vale para o leitor de tela do iPhone: quando o endereço de embarque ou de destino cita um desses lugares, das ' + e.de + 'h até as 5h, o aviso começa com ⚠️ EVITAR. Se citar uma área nobre, começa com ✅. O app só avisa; quem aceita ou recusa é você.</p>' +
+      '<div><button type="button" class="link" data-novo="evitar">' + (e.b.length || e.n.length ? 'Mudar as listas' : 'Fazer as listas') + '</button></div>';
     el.innerHTML = h;
   }
   function mudarPlano(chave) {
@@ -1400,9 +1401,10 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
     } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
-    } else if (tipo === 'evitar') { t = 'Lugares a evitar à noite';
-      corpo = '<label for="f-lista">Bairros ou cidades <small>(separados por vírgula)</small><textarea id="f-lista" rows="5" autocomplete="off">' + esc(evitar().b.join(', ')) + '</textarea></label>' +
-        campo('f-valor', 'A partir de que horas', '(de 12 a 23; vale até as 5h)', String(evitar().de));
+    } else if (tipo === 'evitar') { t = 'Lugares marcados';
+      corpo = '<label for="f-nobres">✅ Áreas nobres <small>(separadas por vírgula)</small><textarea id="f-nobres" rows="3" autocomplete="off">' + esc(evitar().n.join(', ')) + '</textarea></label>' +
+        '<label for="f-lista">⚠️ Evitar à noite <small>(separados por vírgula)</small><textarea id="f-lista" rows="5" autocomplete="off">' + esc(evitar().b.join(', ')) + '</textarea></label>' +
+        campo('f-valor', 'Evitar a partir de que horas', '(de 12 a 23; vale até as 5h)', String(evitar().de));
     } else if (tipo === 'consumo') { t = 'Consumo do carro'; corpo = campo('f-valor', 'Quantos km o carro faz por litro', '(o que o painel marca, na cidade)', cfg().kmL ? br(Number(cfg().kmL)) : '');
     } else if (tipo === 'metames') { t = 'Meta do mês'; corpo = campo('f-valor', 'Quanto você quer que sobre no mês (R$)', '(depois de gasolina e custos fixos)', cfg().metaMes ? String(cfg().metaMes) : '');
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
@@ -1423,8 +1425,8 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
     if (tipoForm === 'evitar') {
       if (valor < 12 || valor > 23) return falha('Digite a hora em que começa a valer, de 12 a 23. Exemplo: 18');
-      var nomes = v('f-lista').split(/[,;\n]/).map(function (x) { return x.trim().slice(0, 40); }).filter(function (x) { return x.length >= 3; }).slice(0, 30);
-      id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', evitar: { b: nomes, de: Math.round(valor) } });
+      var lerLista = function (k) { return v(k).split(/[,;\n]/).map(function (x) { return x.trim().slice(0, 40); }).filter(function (x) { return x.length >= 3; }).slice(0, 30); };
+      id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', evitar: { b: lerLista('f-lista'), n: lerLista('f-nobres'), de: Math.round(valor) } });
     }
     else if (tipoForm === 'consumo') { if (valor < 3 || valor > 40) return falha('Digite os km por litro. Exemplo: 9,4'); id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', kmL: valor }); }
     else if (tipoForm === 'meta') { id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', metaDia: valor }); }
@@ -1795,6 +1797,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     var p = { dia: dia, ganho: Math.round(ganho * 100) / 100, n: n, meta: meta() || 0, cobre: taxa != null && taxa < 0.9 ? Math.round(fixoDia / (1 - taxa) * 100) / 100 : 0 };
     ['custoMin', 'metaMin', 'custoKm', 'metaKm', 'gasKm', 'fixoMin', 'metaLiqMin'].forEach(function (k) { if (l[k] > 0) p[k] = Math.round(l[k] * 1000) / 1000; });
     var ev = evitar(); if (ev.b.length) { p.evitar = ev.b.map(semAcento); p.evitarDe = ev.de; }
+    if (ev.n.length) p.nobres = ev.n.map(semAcento);
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
   }
@@ -1906,7 +1909,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '36';
+  var VERSAO = '37';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

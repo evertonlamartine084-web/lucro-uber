@@ -955,8 +955,25 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
           '<p class="muted small">Distância em linha reta, aumentada em 35% para aproximar o caminho pela rua. A corrida no caminho é uma estimativa pelo seu ganho médio por km em corrida; o destino da Uber pode demorar a achar passageiro.</p></div>';
       }
     }
+    if (NATIVO) {
+      var vt = voltar(), ligado = vt.dia === iso(hoje());
+      h += '<div class="bloco"><h3>Voltando para casa</h3>' +
+        (vt.p.length || casa ? '<p>' + (ligado ? '<b>Ligado.</b> O aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de casa.' : 'Ligue na hora de ir embora: o aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de casa.') + '</p>' +
+          '<div><button type="button" class="link contorno largo" data-voltar="1" aria-pressed="' + ligado + '">' + (ligado ? 'Desligar' : 'Estou voltando para casa') + '</button></div>'
+          : '<p class="muted">Diga para onde você costuma voltar.</p>') +
+        '<p class="muted small">Vale para o leitor de tela do iPhone. Ele procura o endereço de destino da oferta no serviço de mapas da Apple e mede a distância até os seus pontos de volta. Desliga sozinho no dia seguinte.</p>' +
+        '<div><button type="button" class="link" data-novo="voltar">' + (vt.p.length ? 'Mudar os pontos de volta' : 'Informar os pontos de volta') + '</button></div></div>';
+    }
     if (aqui && NATIVO) h += '<div><button type="button" class="link contorno largo" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button></div>';
     el.hidden = !h; el.innerHTML = h;
+  }
+  // Pontos de volta: endereços escritos por você; o leitor de tela mede a distância do destino da oferta até eles.
+  function voltar() { var v = cfg().voltar; v = v && Array.isArray(v.p) ? v : { p: [], km: 4 }; if (!(v.km > 0)) v.km = 4; return v; }
+  function alternarVoltar() {
+    var v = JSON.parse(JSON.stringify(voltar())); v.dia = v.dia === iso(hoje()) ? null : iso(hoje());
+    var reg = Object.assign(cfg(), { tipo: 'config', voltar: v });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () {});
   }
   function marcarCasa() {
     var aqui = kmEstado && kmEstado.aqui; if (!aqui) return;
@@ -1401,6 +1418,9 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
     } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
+    } else if (tipo === 'voltar') { t = 'Pontos de volta';
+      corpo = '<label for="f-pontos">Endereços para onde você volta <small>(um por linha, com bairro e cidade)</small><textarea id="f-pontos" rows="4" autocomplete="off">' + esc(voltar().p.join('\n')) + '</textarea></label>' +
+        campo('f-valor', 'Até quantos km de casa é bom', '(de 1 a 20)', String(voltar().km));
     } else if (tipo === 'evitar') { t = 'Lugares marcados';
       corpo = '<label for="f-nobres">✅ Áreas nobres <small>(separadas por vírgula)</small><textarea id="f-nobres" rows="3" autocomplete="off">' + esc(evitar().n.join(', ')) + '</textarea></label>' +
         '<label for="f-lista">⚠️ Evitar à noite <small>(separados por vírgula)</small><textarea id="f-lista" rows="5" autocomplete="off">' + esc(evitar().b.join(', ')) + '</textarea></label>' +
@@ -1423,7 +1443,12 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     erro.textContent = '';
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
-    if (tipoForm === 'evitar') {
+    if (tipoForm === 'voltar') {
+      if (valor < 1 || valor > 20) return falha('Digite a distância em km, de 1 a 20. Exemplo: 4');
+      var pts = v('f-pontos').split(/[;\n]/).map(function (x) { return x.trim().slice(0, 90); }).filter(function (x) { return x.length >= 5; }).slice(0, 4);
+      id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', voltar: { p: pts, km: Math.round(valor), dia: voltar().dia || null } });
+    }
+    else if (tipoForm === 'evitar') {
       if (valor < 12 || valor > 23) return falha('Digite a hora em que começa a valer, de 12 a 23. Exemplo: 18');
       var lerLista = function (k) { return v(k).split(/[,;\n]/).map(function (x) { return x.trim().slice(0, 40); }).filter(function (x) { return x.length >= 3; }).slice(0, 30); };
       id = 'config'; reg = Object.assign(cfg(), { tipo: 'config', evitar: { b: lerLista('f-lista'), n: lerLista('f-nobres'), de: Math.round(valor) } });
@@ -1798,6 +1823,8 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     ['custoMin', 'metaMin', 'custoKm', 'metaKm', 'gasKm', 'fixoMin', 'metaLiqMin'].forEach(function (k) { if (l[k] > 0) p[k] = Math.round(l[k] * 1000) / 1000; });
     var ev = evitar(); if (ev.b.length) { p.evitar = ev.b.map(semAcento); p.evitarDe = ev.de; }
     if (ev.n.length) p.nobres = ev.n.map(semAcento);
+    var vt = voltar(), cs = cfg().casa;
+    if (vt.p.length || Array.isArray(cs)) { p.voltar = { p: vt.p, km: vt.km, on: vt.dia === dia }; if (Array.isArray(cs) && cs.length === 2) p.voltar.c = cs; }
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
   }
@@ -1909,7 +1936,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '37';
+  var VERSAO = '38';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -1931,6 +1958,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
+    if (b.dataset.voltar) { alternarVoltar(); return; }
     if (b.dataset.oferta) { abrirOferta(); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }

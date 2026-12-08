@@ -1533,7 +1533,9 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
             if (s.x >= xEv - 5 && s.x < xG - 15 && isNaN(ini) && (t = /(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (\d{1,2})\D{1,3}(\d{2})$/i.exec(s.t))) { ini = +t[3] * 60 + +t[4]; if (+t[1] !== +d[2]) ini -= 1440; }
           });
         }
-        if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !RE_PROMO.test(evento))
+        // Gorjeta pode cair dias depois da corrida: vale a hora em que a Uber processou, sem exigir o horário da corrida.
+        if (RE_GORJ.test(evento)) { if (!isNaN(fim)) (dia.viagens || (dia.viagens = [])).push([fim, fim, Math.round(ganho * 100) / 100, 'Gorjeta']); }
+        else if (!isNaN(ini) && !isNaN(fim) && fim - ini <= 300 && !RE_PROMO.test(evento))
           (dia.viagens || (dia.viagens = [])).push(RE_GORJ.test(evento) ? [ini, ini, Math.round(ganho * 100) / 100, 'Gorjeta'] : [ini, Math.max(ini, fim), Math.round(ganho * 100) / 100, tipoCorrida(evento)]);
       });
     });
@@ -1881,7 +1883,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '34';
+  var VERSAO = '35';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

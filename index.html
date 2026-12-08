@@ -338,6 +338,8 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
 #rodar .km { font-size: 16px; font-weight: 800; }
 #rodar .km small { font-size: 13px; font-weight: 600; color: var(--nevoa-2); margin-left: 4px; }
 #rodar .acao { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--asfalto-2); }
+#rodar:not(.on) { justify-content: center; padding: 0 8px; }
+#rodar:not(.on) .acao { background: none; font-weight: 700; }
 #rodar .acao svg { width: 12px; height: 12px; fill: var(--faixa); }
 .fab { flex: none; height: 52px; min-width: 52px; padding: 0; border: 0; border-radius: 999px; background: var(--faixa); color: var(--asfalto); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 800; }
 .fab svg.i { width: 24px; height: 24px; stroke-width: 2.6; }
@@ -1635,7 +1637,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     if (b.hidden) return;
     b.className = kmEstado.rodando ? 'on' : '';
     var km = (kmEstado.dias[iso(hoje())] || {}).km || 0;
-    b.innerHTML = '<span class="km n">' + N1.format(km) + ' km' + (kmEstado.rodando || km < 100 ? '<small>hoje</small>' : '') + '</span>' +
+    b.innerHTML = (kmEstado.rodando ? '<span class="km n">' + N1.format(km) + ' km<small>hoje</small></span>' : '') +
       (kmEstado.rodando ? '<span class="acao"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/></svg>Parar</span>'
         : '<span class="acao"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Começar a rodar</span>');
     b.dataset.rodar = kmEstado.rodando ? 'parar' : 'comecar';
@@ -1875,7 +1877,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '31';
+  var VERSAO = '32';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

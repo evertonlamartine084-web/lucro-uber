@@ -1205,7 +1205,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     if (ritmo) h += '<span class="ph">Entra</span>' + porD.map(function (x) { return '<span class="n">' + (x ? N0.format(x) : '–') + '</span>'; }).join('');
     h += '</div>';
     if (planoErro) h += '<p class="c small">Não salvou. Confira a internet e toque de novo.</p>';
-    if (!marc) h += '<p class="muted">Nenhum horário marcado ainda.</p>';
+    if (!marc) h += '<p class="muted">Toque nos quadrados dos horários em que você pretende rodar.</p>';
     else if (!ritmo) h += '<p><b class="n">' + marc * 2 + ' horas</b> marcadas na semana.</p>';
     else {
       var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
@@ -1877,7 +1877,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '32';
+  var VERSAO = '33';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

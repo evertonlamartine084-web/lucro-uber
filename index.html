@@ -1484,13 +1484,17 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
       });
       paginas.push(linhas);
     }
-    var periodo = null, declarado = null;
+    var periodo = null, declarado = null, anteriores = 0;
     paginas.forEach(function (linhas) {
       linhas.forEach(function (l) {
         var m = /(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (?:de )?(\d{4}).*?[-–]\s*(\d{1,2}) (?:de )?([a-zç]{3,9})\.? (?:de )?(\d{4})/i.exec(l.texto);
         if (m && !periodo && mesDe(m[2]) != null && mesDe(m[5]) != null) periodo = { d1: +m[1], m1: mesDe(m[2]), a1: +m[3], d2: +m[4], m2: mesDe(m[5]), a2: +m[6] };
         if (declarado == null && l.segs.length >= 2 && RE_GANHOS.test(l.segs[0].t)) {
           var v = valorBR(l.segs[l.segs.length - 1].t); if (!isNaN(v)) declarado = v;
+        }
+        // Gorjeta ou acerto de uma semana anterior que caiu nesta: entra na lista de corridas, mas fica fora de "Seus ganhos".
+        if (!anteriores && l.segs.length >= 2 && /^(Eventos de semanas anteriores|Events from previous weeks)/i.test(l.segs[0].t)) {
+          var va = valorBR(l.segs[l.segs.length - 1].t); if (!isNaN(va)) anteriores = va;
         }
       });
     });
@@ -1553,7 +1557,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
       if (declarado == null || Math.abs(topo - declarado) > 0.011) detalhe = [];
     }
     var dois = function (n) { return String(n).padStart(2, '0'); };
-    return { dias: dias, total: total, declarado: declarado, detalhe: detalhe,
+    return { dias: dias, total: total, declarado: declarado, anteriores: anteriores, detalhe: detalhe,
       de: periodo.a1 + '-' + dois(periodo.m1 + 1) + '-' + dois(periodo.d1), ate: periodo.a2 + '-' + dois(periodo.m2 + 1) + '-' + dois(periodo.d2) };
   }
   /* RELATORIO-FIM */
@@ -1579,7 +1583,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
       var r = await lerRelatorio(buf);
       etapa = 'conta';
       if (!r.dias.length) throw new Error('vazio');
-      if (r.declarado == null || Math.abs(r.declarado - r.total) > 0.011) { lido = r; throw new Error('soma'); }
+      if (r.declarado == null || (Math.abs(r.declarado - r.total) > 0.011 && Math.abs(r.declarado + r.anteriores - r.total) > 0.011)) { lido = r; throw new Error('soma'); }
       previa = r;
       var lista = itens(), h = '<h2>Relatório da Uber</h2>', mantidos = 0;
       r.dias.forEach(function (d) {
@@ -1877,7 +1881,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '33';
+  var VERSAO = '34';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

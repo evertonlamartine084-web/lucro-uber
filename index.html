@@ -844,14 +844,23 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     salvar('config', reg).catch(function () { });
   }
   var mapaL = null;
+  // Dias que têm trajeto gravado (pelo menos dois pontos), do mais recente para o mais antigo.
+  var mapaDia = null;
+  function diasComTrajeto() {
+    return docs.filter(function (d) { return d.tipo === 'km' && Array.isArray(d.t) && d.t.length >= 2; }).map(function (d) { return String(d.data).slice(0, 10); }).sort().reverse();
+  }
   function renderMapa(lista) {
-    var ls = lugares(lista), el = $('#mapa');
-    if (!ls.length) { el.hidden = true; return; }
+    var ls = lugares(lista), dias = diasComTrajeto(), el = $('#mapa');
+    if (!ls.length && !dias.length) { el.hidden = true; return; }
     el.hidden = false;
-    if (!$('#mapa-area')) el.innerHTML = '<h3>Onde rende</h3><button type="button" class="link" data-mapa="1">Abrir o mapa</button><div id="mapa-area" hidden></div>' +
-      '<p class="muted small">Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
+    if (dias.indexOf(mapaDia) < 0) mapaDia = dias[0] || null;
+    if (!$('#mapa-area')) el.innerHTML = '<h3>Mapa</h3><div id="mapa-dias"></div><button type="button" class="link" data-mapa="1">Abrir o mapa</button><div id="mapa-area" hidden></div>' +
+      '<p class="muted small">Linha escura: por onde você passou no dia escolhido, com um ponto por minuto (por isso ela corta as curvas). Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
+    $('#mapa-dias').innerHTML = dias.length ? '<label for="mapa-dia" style="display:flex;gap:8px;align-items:center;margin:0 0 8px">Trajeto do dia <select id="mapa-dia">' +
+      dias.slice(0, 30).map(function (d) { return '<option value="' + d + '"' + (d === mapaDia ? ' selected' : '') + '>' + d.slice(8) + '/' + d.slice(5, 7) + '</option>'; }).join('') + '</select></label>' : '';
     if (mapaL) desenharMapa(ls);
   }
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'mapa-dia') { mapaDia = e.target.value; if (mapaL) desenharMapa(lugares(itens())); } });
   async function abrirMapa() {
     var a = $('#mapa-area'); a.hidden = false; $('[data-mapa]').hidden = true;
     try {
@@ -875,7 +884,17 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (o.n) L.circleMarker([o.lat, o.lon], { radius: 6 + 16 * Math.sqrt(o.valor / maxV), color: '#1457D9', weight: 1, fillColor: '#1457D9', fillOpacity: .55 }).addTo(mapaL.camada)
         .bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' · ' + BRL0.format(o.valor) + (o.min > 0 ? ' · ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
     });
-    if (pts.length) mapaL.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+    // O caminho do dia escolhido, com o começo e o fim marcados.
+    var dk = docs.filter(function (d) { return d.id === 'km-' + mapaDia; })[0];
+    if (dk && Array.isArray(dk.t) && dk.t.length >= 2) {
+      var t = dk.t.slice().sort(function (a, b) { return a[0] - b[0]; }), linha = t.map(function (p) { return [p[2], p[3]]; });
+      var rel = function (m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      L.polyline(linha, { color: '#10233F', weight: 4, opacity: .85 }).addTo(mapaL.camada);
+      L.circleMarker(linha[0], { radius: 6, color: '#10233F', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Começo, ' + rel(t[0][0]));
+      L.circleMarker(linha[linha.length - 1], { radius: 6, color: '#10233F', weight: 2, fillColor: '#10233F', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Fim, ' + rel(t[t.length - 1][0]) + ' · ' + N1.format(Number(dk.km) || 0) + ' km');
+      pts = ls.length ? pts.concat(linha) : linha;
+    }
+    if (pts.length) mapaL.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
   }
   // Hora de parar: a primeira faixa de horário, daqui para a frente, em que o seu ganho por hora costuma ficar abaixo do custo por hora.
   function horaDeParar(lista) {
@@ -1686,7 +1705,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '28';
+  var VERSAO = '29';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

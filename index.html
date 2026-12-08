@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1B1F27">
+<meta name="theme-color" content="#323D4B">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lucro Uber">
@@ -12,271 +12,377 @@
 <title>Lucro Uber</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
 <style>
+/* ==================================================================
+   Tema "Mapa e pílulas": ardósia no fundo, pílulas cor de asfalto,
+   fios finos no lugar de caixas e um único acento, o amarelo de faixa.
+   Uma família só: Overpass. Números tabulares em todo lugar.
+   Ganho = azul, gasto = laranja, sempre com sinal ou palavra junto.
+=================================================================== */
 :root {
-  /* Estilo carteira, tema claro único. Layout: saldo da semana em cima, dias em fila,
-     botão de lançar, cartão do dia escolhido, mês e carro. */
-  color-scheme: light;
-  --bg: #F3F5F8;
-  --card: #FFFFFF;
-  --ink: #1A2028;
-  --muted: #647080;
-  --line: #E3E7EC;
-  --accent: #1F4FD8;
-  --gasto: #B84E08;
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: dark;
+  --asfalto: #1B1F27;
+  --asfalto-2: #262C36;
+  --ardosia: #323D4B;
+  --rua: #475465;
+  --fundo-trilho: #27303B;
+  --nevoa: #EEF2F6;
+  --nevoa-2: #B7C1CD;
+  --faixa: #FFC83D;
+  --ganho: #8CC2FF;
+  --gasto: #FFA366;
+  /* o que muda quando o fundo é asfalto (folha, painel do mínimo) */
+  --fio: var(--rua);
+  --campo: var(--asfalto);
+  --trilho: var(--fundo-trilho);
+  --pilula-bg: var(--asfalto);
+  --font: 'Overpass', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --margem: 20px;
+  --vao: 14px;
+  --abas: 64px;
+  --doca: 73px;
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sat: env(safe-area-inset-top, 0px);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 400 16px/1.4 var(--font); -webkit-text-size-adjust: 100%; }
-main { max-width: 480px; margin: 0 auto; padding: 16px 16px 48px; display: flex; flex-direction: column; gap: 14px; }
-h2, h3, p { margin: 0; }
-h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+html { background: var(--ardosia); }
+body { background: var(--ardosia); color: var(--nevoa); font: 400 15px/1.4 var(--font); font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+main { max-width: 480px; margin: 0 auto; padding: 0 var(--margem) calc(var(--abas) + var(--doca) + 28px + var(--sab)); display: flex; flex-direction: column; }
+h1, h2, h3, p { margin: 0; }
 .n { font-variant-numeric: tabular-nums; }
-button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-.g { color: var(--accent); }
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+a { color: inherit; }
+svg.i { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--faixa); outline-offset: 2px; }
+.g { color: var(--ganho); }
 .c { color: var(--gasto); }
-.muted { color: var(--muted); }
+.muted { color: var(--nevoa-2); }
 .small { font-size: 13px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pt { display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; margin: 0 7px; vertical-align: middle; position: relative; top: -1px; }
+.traco { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: var(--faixa); flex: none; }
 
-.saldo { background: var(--accent); color: #fff; border-radius: 22px; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 4px; }
-.saldo .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 8px; }
-.saldo .nav button { background: rgba(255,255,255,.18); border: 0; color: #fff; width: 40px; height: 40px; border-radius: 20px; font-size: 20px; line-height: 1; }
-.saldo .nav button:disabled { opacity: .35; cursor: default; }
-.saldo .nav button:focus-visible { outline-color: #fff; }
-.saldo .rot { font-size: 14px; opacity: .9; }
-.saldo b.valor { font-size: clamp(36px, 11vw, 44px); line-height: 1.05; letter-spacing: -.02em; font-weight: 700; overflow-wrap: anywhere; }
-.saldo .par { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: 14px; margin-top: 8px; }
-
-.dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.dias button { background: var(--card); border: 0; border-radius: 12px; padding: 8px 0; min-height: 56px; font-size: 12px; color: var(--muted); min-width: 0; }
-.dias button b { display: block; color: var(--ink); font-size: 14px; }
-.dias button[aria-pressed="true"] { background: var(--ink); color: #C9D0D8; }
-.dias button[aria-pressed="true"] b { color: #fff; }
-
-.lancar { background: var(--ink); color: #fff; border: 0; border-radius: 16px; min-height: 58px; font-size: 18px; font-weight: 700; }
-.card { background: var(--card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.cab h2 { font-size: 17px; }
-.link { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; min-height: 36px; font-size: 13px; font-weight: 600; }
-
-.escolha { display: grid; gap: 10px; }
-.escolha button { border: 0; border-radius: 14px; min-height: 56px; padding: 0 16px; text-align: left; font-size: 17px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-.e-ganho { background: var(--accent); color: #fff; }
-.e-gasto { background: #FBE9DC; color: #7A3204; }
-.e-cancelar { background: var(--bg); }
-
-form { display: flex; flex-direction: column; gap: 12px; }
-label, .campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
-label small { font-weight: 400; color: var(--muted); }
-input[type="text"], input[type="date"], input[type="email"], input[type="password"] { font: 600 22px/1.2 var(--font); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; min-width: 0; }
-input[type="date"] { font-size: 17px; font-weight: 400; }
-.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.duas > * { min-width: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips label { flex-direction: row; font-weight: 400; }
-.chips input { position: absolute; opacity: 0; }
-.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; }
-.chips input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
-.chips input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-.acoes { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
-.acoes button { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
-.acoes .ok { background: var(--ink); color: #fff; border-color: var(--ink); }
-.acoes button:disabled { opacity: .5; }
-.erro { color: var(--gasto); font-weight: 600; }
-.erro:empty { display: none; }
-
-.barra { height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
-.barra i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
-.linha { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.item { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
-.item .q { flex: 1; min-width: 0; }
-.item .q small { display: block; color: var(--muted); font-size: 13px; }
-.item .v { font-weight: 600; white-space: nowrap; }
-.item button { background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 0 10px; color: var(--muted); font-size: 13px; }
-
-.grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
-.grade span { display: block; font-size: 13px; color: var(--muted); }
-.grade b { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
-.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.duas input { width: 100%; min-width: 0; }
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.cal > span { text-align: center; font-size: 12px; color: var(--muted); }
-.cd { border: 0; border-radius: 10px; min-height: 48px; min-width: 0; padding: 4px 0; font-size: 12px; line-height: 1.25; color: var(--muted); background: var(--bg); }
-.cd b { display: block; font-size: 12px; color: var(--ink); }
-.cd.c1 { background: #DCE6FB; } .cd.c2 { background: #A9C0F5; color: var(--ink); }
-.cd.c3 { background: #3F6BE0; color: #fff; } .cd.c4 { background: #173BA6; color: #fff; }
-.cd.c3 b, .cd.c4 b { color: #fff; }
-.cd.hoje { outline: 2px solid var(--ink); outline-offset: -2px; }
-.seta { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 18px; line-height: 1; }
-.seta:disabled { opacity: .35; }
-.plan { display: grid; grid-template-columns: 56px repeat(7, 1fr); gap: 4px; align-items: center; }
-.plan > span { font-size: 12px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
-.plan .ph { text-align: left; color: var(--ink); line-height: 1.15; }
-.plan .ph small { display: block; color: var(--muted); font-size: 11px; }
-.pc { min-height: 38px; min-width: 0; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: #fff; font-size: 15px; font-weight: 700; }
-.pc[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
-.origem { display: flex; flex-direction: column; gap: 6px; }
-.origem .sub { padding-left: 12px; }
-.faixa.larga { grid-template-columns: 104px 1fr 84px; }
-.faixa { display: grid; grid-template-columns: 76px 1fr 84px; gap: 10px; align-items: center; }
-#mapa-area { height: 340px; margin: 10px -16px 0; background: var(--nevoa); }
-.faixa small.al { color: var(--gasto); }
-.faixa small { display: block; color: var(--muted); font-size: 12px; }
-.faixa b { text-align: right; }
-.bloco { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-.passo { display: flex; align-items: center; gap: 10px; }
-.passo button { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; }
-.passo b { min-width: 28px; text-align: center; font-size: 18px; }
-#status { font-size: 12px; color: var(--muted); }
-/* Acabamento: cartões com contorno fino, títulos de seção discretos, menos peso e menos texto à vista. */
-h3 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
-.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; gap: 14px; }
-.cab h2 { font-size: 18px; letter-spacing: -.01em; }
-.link { font-weight: 500; color: var(--muted); }
-.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.trio span { display: block; font-size: 12px; color: var(--muted); }
-.trio b { font-size: 19px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.grade b { font-size: 20px; letter-spacing: -.01em; }
-.item { padding-top: 14px; }
-.item .q small { font-size: 12.5px; }
-.item button.x, button.x { width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 17px; background: none; color: #98A2B0; font-size: 20px; line-height: 1; }
-.item button.x[data-certeza], button.x[data-certeza] { width: auto; padding: 0 12px; background: #FBE9DC; color: #7A3204; font-size: 13px; font-weight: 600; }
-.nota { border-top: 1px solid var(--line); padding-top: 12px; }
-.nota summary { font-size: 13px; color: var(--muted); cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
-.nota summary::-webkit-details-marker { display: none; }
-.nota summary::after { content: '+'; font-size: 18px; line-height: 1; }
-.nota[open] summary::after { content: '−'; }
-.nota > p, .nota > .linha { margin-top: 8px; }
-.barra { height: 8px; border-radius: 4px; }
-.barra i { border-radius: 4px; }
-.lancar { border-radius: 14px; min-height: 54px; font-size: 17px; font-weight: 600; }
-.dias button { border: 1px solid var(--line); }
-.dias button[aria-pressed="true"] { border-color: var(--ink); }
-.hamb, .hamb::before, .hamb::after { display: block; width: 18px; height: 2px; border-radius: 1px; background: var(--ink); }
-.hamb { position: relative; margin: 0 auto; }
-.hamb::before, .hamb::after { content: ''; position: absolute; left: 0; }
-.hamb::before { top: -6px; } .hamb::after { top: 6px; }
-#app { display: flex; flex-direction: column; gap: 14px; }
-.tela { display: flex; flex-direction: column; gap: 14px; }
-.barra-topo { display: flex; align-items: center; gap: 12px; }
-.barra-topo h1 { font-size: 20px; margin: 0; }
-.barra-topo button { width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; }
-#menu { position: fixed; top: 0; bottom: 0; left: 0; width: 264px; max-width: 82%; z-index: 20; background: var(--card); padding: 20px 14px; display: flex; flex-direction: column; gap: 6px; transform: translateX(-105%); box-shadow: 0 0 40px rgba(15, 20, 30, .18); }
-#menu.aberto { transform: none; }
-#menu .marca { font-weight: 700; font-size: 18px; padding: 6px 12px 14px; }
-#menu button { text-align: left; border: 0; background: none; border-radius: 10px; padding: 12px; min-height: 48px; font-size: 16px; font-weight: 500; color: var(--muted); }
-#menu button[aria-current="page"] { background: #EDF1FC; color: var(--accent); font-weight: 600; }
-#menu .menu-lancar { margin-top: 10px; background: var(--ink); color: #fff; text-align: center; font-weight: 600; }
-.fundo-menu { position: fixed; inset: 0; z-index: 10; border: 0; background: rgba(15, 20, 30, .42); }
-#entrar { width: 100%; max-width: 480px; align-self: center; }
-@media (prefers-reduced-motion: no-preference) { #menu { transition: transform .2s ease; } }
-@media (min-width: 820px) {
-  main { max-width: 780px; }
-  #app { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px 24px; align-items: start; }
-  #app > * { grid-column: 2; }
-  #menu { position: sticky; top: 16px; bottom: auto; grid-column: 1; grid-row: 1 / span 6; width: auto; max-width: none; transform: none; box-shadow: none; border-radius: 18px; }
-  .barra-topo button { display: none !important; }
-}
-.rodape { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
-#entrar input { font-size: 18px; font-weight: 400; }
-@media (prefers-reduced-motion: no-preference) { .barra i { transition: width .35s ease; } }
-
-/* ===== Identidade: letras de placa de estrada (Barlow), topo cor de asfalto, amarelo de faixa só para "onde estou" e "lançar". ===== */
-:root {
-  --bg: #FFFFFF; --card: #FFFFFF; --ink: #1B1F27; --muted: #667080; --line: #E6E8EC; --nevoa: #F2F3F5;
-  --accent: #1457D9; --gasto: #B84E08; --faixa: #FFC83D;
-  --font: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-  --num: 'Barlow Semi Condensed', 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
-}
-body { background: var(--bg); font-family: var(--font); }
-main { padding: 0 16px calc(130px + env(safe-area-inset-bottom)); gap: 0; }
-#app, .tela { gap: 0; }
-.tela .card { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 22px 0; gap: 14px; }
-.tela .card:first-child { border-top: 0; }
-h3 { font: 600 18px/1.2 var(--num); letter-spacing: 0; text-transform: none; color: var(--ink); }
-.cab h2 { font: 600 23px/1.15 var(--num); letter-spacing: 0; }
-.barra-topo { padding: 20px 0 4px; justify-content: space-between; }
-.barra-topo h1 { font: 600 32px/1.1 var(--num); letter-spacing: -.01em; }
-.ic, .barra-topo .ic { width: 44px; height: 44px; border-radius: 22px; border: 0; padding: 0; background: var(--nevoa); color: var(--ink); display: grid; place-items: center; }
-.ic svg, #menu svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* ---------- estrutura das telas ---------- */
+#app, .tela { display: flex; flex-direction: column; }
+.barra-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(20px + var(--sat)) 0 4px; }
+.barra-topo h1 { font-size: 30px; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; }
 #app[data-t="inicio"] .barra-topo { display: none; }
-.grade b, .trio b { font: 600 25px/1.15 var(--num); letter-spacing: 0; }
-.grade span, .trio span { font-size: 13.5px; }
-.faixa b, .passo b, .fecha { font-family: var(--num); font-size: 20px; font-weight: 600; }
-.item .v { font: 600 18px var(--num); }
-input[type="text"], input[type="date"], input[type="email"], input[type="password"] { background: var(--nevoa); border-color: transparent; font-family: var(--num); }
-.barra, .cd, .pc { background: var(--nevoa); }
-.pc { border-color: transparent; }
-.link { border-color: var(--line); color: var(--ink); font-weight: 500; }
-/* O formulário de lançar sobe como uma folha por cima da tela, em qualquer tela. */
-#painel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 90vh; overflow-y: auto; border: 0; border-radius: 24px 24px 0 0; padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); box-shadow: 0 -16px 48px rgba(27, 31, 39, .22); }
-.fundo-menu { z-index: 25; background: rgba(27, 31, 39, .5); }
-.saldo + .card { border-top: 0; }
-.item button.ed { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-size: inherit; text-align: left; }
-.item button.ed .q { display: block; }
-.item button.ed:active { background: var(--nevoa); }
-@media (prefers-reduced-motion: no-preference) { #painel:not([hidden]) { animation: sobe .22s ease-out; } }
-@keyframes sobe { from { transform: translateY(24px); opacity: 0; } }
-#entrar { margin-top: 48px; border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
-.rodape { padding: 20px 0 0; }
-.e-ganho { background: var(--ink); }
-.acoes .ok { background: var(--ink); }
+.card { display: flex; flex-direction: column; gap: var(--vao); min-width: 0; }
+.tela > .card { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--fio); }
+.tela > .card:first-child, .tela > [hidden]:first-child + .card, .tela > .saldo + .card { margin-top: 0; padding-top: 14px; border-top: 0; }
+.card > h3, .bloco > h3, .cab h2, .cab h3, #painel h2 { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -.005em; }
+.cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.cab h2, .cab h3 { min-width: 0; }
+#dia .cab h2 { font-size: clamp(17px, 5vw, 20px); }
+.bloco { display: flex; flex-direction: column; gap: var(--vao); margin-top: 10px; padding-top: 24px; border-top: 1px solid var(--fio); }
+.card > .bloco:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.linha { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.linha b { font-weight: 700; }
+p b { font-weight: 700; }
+.rodape { padding: 28px 0 0; text-align: center; }
+#status { font-size: 13px; color: var(--nevoa-2); }
+main:has(#app[data-t="conta"]:not([hidden])) .rodape { display: none; }
 
-.saldo { background: var(--ink); color: #fff; margin: 0 -16px; border-radius: 0 0 26px 26px; padding: calc(12px + env(safe-area-inset-top)) 20px 18px; gap: 0; }
-.topo-h { display: flex; justify-content: space-between; align-items: center; }
-.marca-h { font: 600 18px var(--num); letter-spacing: .01em; }
-.saldo .ic { background: rgba(255, 255, 255, .12); color: #fff; }
-.saldo .nav { margin: 18px 0 0; font-size: 15px; gap: 8px; color: rgba(255, 255, 255, .72); }
-.saldo .nav span { flex: 1; }
-.saldo .nav b { color: #fff; font-weight: 600; }
-.saldo .nav button { width: 36px; height: 36px; border-radius: 18px; background: rgba(255, 255, 255, .12); font-size: 19px; }
-.saldo .rot { font-size: 14px; opacity: .72; margin-top: 16px; }
-.saldo b.valor { font: 700 clamp(54px, 17vw, 70px)/1 var(--num); letter-spacing: -.01em; }
-.saldo .par { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin-top: 14px; font: 600 19px var(--num); }
-.saldo .par small { display: block; font: 400 13px var(--font); opacity: .68; }
-.saldo .dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .14); }
-.saldo .dias button { background: none; border: 0; border-radius: 8px; padding: 0 0 2px; min-height: 0; color: rgba(255, 255, 255, .62); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
-.saldo .dias em { font: 600 14px var(--num); font-style: normal; color: #fff; min-height: 17px; }
-.saldo .dias .col { height: 52px; width: 100%; display: flex; align-items: flex-end; }
-.saldo .dias .col i { display: block; width: 100%; min-height: 3px; border-radius: 5px 5px 2px 2px; background: rgba(255, 255, 255, .26); }
-.saldo .dias button[aria-pressed="true"] { background: none; color: #fff; font-weight: 600; }
-.saldo .dias button[aria-pressed="true"] .col i { background: var(--faixa); }
-.saldo button:focus-visible { outline-color: #fff; }
+/* ---------- pílulas e botões redondos ---------- */
+.link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--pilula-bg); color: var(--nevoa); font-size: 15px; font-weight: 700; white-space: nowrap; flex: none; }
+.link.contorno { background: none; box-shadow: inset 0 0 0 1.5px var(--rua); }
+.link.largo { width: 100%; white-space: normal; padding: 8px 18px; text-align: center; }
+.ic, .seta, .passo button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--pilula-bg); color: var(--nevoa); display: grid; place-items: center; font-size: 22px; font-weight: 600; line-height: 1; }
+.seta svg.i { width: 18px; height: 18px; }
+.seta:disabled, .passo button:disabled { color: #6B7787; }
+.passo { display: flex; align-items: center; gap: 10px; }
+.passo b { min-width: 30px; text-align: center; font-size: 20px; font-weight: 800; }
+.fecha { font-size: 22px; font-weight: 800; }
+button[data-apagar] { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: var(--nevoa-2); font-size: 14px; }
+button.x { width: 44px; height: 44px; margin-right: -12px; padding: 0; font-size: 22px; line-height: 1; }
+button.x[data-certeza] { width: auto; margin-right: 0; padding: 0 14px; color: var(--gasto); font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--gasto); }
 
-#menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; transform: none; transition: none; flex-direction: row; gap: 0; padding: 7px 6px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); box-shadow: none; z-index: 20; }
+/* ---------- Início: cabeçalho-mapa (o único lugar com textura) ---------- */
+.saldo { margin: 0 calc(-1 * var(--margem)); }
+.mapa-cab { position: relative; overflow: hidden; padding: calc(16px + var(--sat)) 16px 20px; border-bottom: 1px solid var(--rua); }
+.mapa-cab > svg.ruas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mapa-cab > * { position: relative; }
+.topo { display: flex; align-items: center; gap: 8px; }
+.semana { font-size: clamp(13px, 3.7vw, 15px); flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-radius: 999px; background: var(--asfalto); font-weight: 600; white-space: nowrap; }
+.semana > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.semana b { font-weight: 700; }
+.semana .seta { background: none; }
+.heroi { margin-top: 20px; background: var(--asfalto); border-radius: 32px; padding: 18px 20px 0; }
+.heroi-rotulo { color: var(--nevoa-2); }
+.heroi-valor { font-size: clamp(38px, 11.8vw, 46px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; margin-top: 2px; overflow-wrap: anywhere; }
+.heroi-valor small { font-size: 24px; font-weight: 700; letter-spacing: 0; margin-right: 6px; color: var(--nevoa-2); }
+.h-trio { display: flex; margin-top: 16px; border-top: 1px solid var(--asfalto-2); }
+.h-trio > div { flex: 1; min-width: 0; padding: 12px 0 16px; }
+.h-trio > div + div { padding-left: 12px; border-left: 1px solid var(--asfalto-2); }
+.h-trio > div:last-child { flex: 0 0 68px; }
+.h-trio span { display: block; font-size: 13px; color: var(--nevoa-2); }
+.h-trio b { font-size: clamp(14px, 4.2vw, 17px); font-weight: 700; white-space: nowrap; }
+
+/* ---------- Início: sete dias ---------- */
+.dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 16px 16px 4px; }
+.dias button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--nevoa-2); }
+.dias em { font-style: normal; font-size: 13px; font-weight: 700; color: var(--nevoa); min-height: 18px; margin-bottom: 4px; }
+.dias .col { height: 52px; width: 100%; max-width: 34px; display: flex; align-items: flex-end; }
+.dias .col i { display: block; width: 100%; border-radius: 6px 6px 2px 2px; background: var(--ganho); }
+.dias .col i.vazio { height: 3px; border-radius: 2px; background: var(--rua); }
+.dias .dn { margin-top: 8px; height: 30px; width: 100%; max-width: 48px; display: grid; place-items: center; border-radius: 999px; font-size: 14px; }
+.dias button[aria-pressed="true"] .dn { background: var(--asfalto); color: var(--nevoa); font-weight: 700; }
+.dias .traco { margin-top: 5px; visibility: hidden; }
+.dias button[aria-pressed="true"] .traco { visibility: visible; }
+
+/* ---------- números ---------- */
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.trio > div, .grade > div { min-width: 0; }
+.trio span, .grade span { display: block; font-size: 13px; color: var(--nevoa-2); }
+.trio b { font-size: clamp(20px, 6.2vw, 26px); font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.trio.calmo b { font-size: clamp(14px, 4.2vw, 17px); font-weight: 700; letter-spacing: 0; }
+.grade { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+.grade b { font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
+.grande { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.grande > b { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.grande > span { color: var(--nevoa-2); }
+.miudos { display: flex; flex-direction: column; gap: 4px; margin-top: -6px; color: var(--nevoa-2); }
+.miudos b { color: var(--nevoa); font-weight: 700; }
+.conta-par { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+.conta-par div { display: flex; align-items: baseline; gap: 8px; }
+.conta-par b { font-size: 28px; font-weight: 800; }
+.conta-par span { color: var(--nevoa-2); }
+
+/* ---------- barras ---------- */
+.barra { position: relative; height: 10px; margin: 8px 0 6px; border-radius: 5px; background: var(--trilho); }
+.barra > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--ganho); }
+.barra.risca > i { background: repeating-linear-gradient(135deg, var(--gasto) 0 4px, var(--trilho) 4px 7px); }
+.barra > u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--nevoa); border-radius: 1px; }
+.meta .barra { height: 8px; margin: 2px 0 10px; }
+.chave { display: flex; align-items: center; gap: 8px; margin-top: -6px; color: var(--nevoa-2); font-size: 13px; }
+.chave u { width: 2px; height: 16px; background: var(--nevoa); border-radius: 1px; flex: none; }
+.faixa { padding: 10px 0 12px; }
+.faixa + .faixa { border-top: 1px solid var(--fio); }
+.faixa .l1 { display: flex; align-items: center; gap: 10px; }
+.faixa .l1 > b { font-size: 17px; font-weight: 700; min-width: 0; }
+.faixa .l1 .v { margin-left: auto; font-size: 17px; font-weight: 800; white-space: nowrap; }
+.faixa .l1 .v small { display: inline; font-size: 13px; font-weight: 600; }
+.faixa small { display: block; font-size: 13px; color: var(--nevoa-2); }
+.selo, .faixa small.selo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--nevoa); white-space: nowrap; }
+.selo.al, .faixa small.selo.al { color: var(--gasto); }
+.selo.al::before { content: ''; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--gasto); }
+.partes { display: flex; gap: 3px; height: 10px; }
+.partes i { min-width: 6px; border-radius: 5px; background: var(--ganho); }
+.partes i + i { background: repeating-linear-gradient(135deg, var(--gasto) 0 4px, var(--trilho) 4px 7px); }
+.partes-leg { display: flex; justify-content: space-between; gap: 12px; margin-top: -4px; font-size: 13px; color: var(--nevoa-2); }
+.partes-leg b { color: var(--nevoa); font-weight: 700; }
+.origem .linha { font-size: 15px; }
+.origem .linha > span:last-child { color: var(--nevoa-2); white-space: nowrap; }
+.origem .linha > span:last-child b { color: var(--nevoa); }
+.origem .barra { margin-bottom: 0; }
+
+/* ---------- tabelas ---------- */
+.tabela, .tab-min { width: 100%; border-collapse: collapse; }
+.tabela th, .tab-min th { font-size: 13px; font-weight: 600; color: var(--nevoa-2); text-align: right; padding: 0 0 8px; }
+.tabela th:first-child, .tabela td:first-child, .tab-min th:first-child, .tab-min td:first-child { text-align: left; }
+.tabela td { height: 46px; padding: 0; border-top: 1px solid var(--fio); text-align: right; color: var(--nevoa-2); font-size: 14px; white-space: nowrap; }
+.tabela td:first-child { color: var(--nevoa); font-size: 17px; font-weight: 600; }
+.tabela td:last-child { color: var(--nevoa); font-size: 17px; font-weight: 800; width: 78px; }
+.tabela td:last-child small { font-size: 13px; font-weight: 600; color: var(--nevoa-2); }
+.tabela .selo { margin-left: 10px; }
+.tab-min td { padding: 12px 0; text-align: right; font-size: 22px; font-weight: 700; border-top: 1px solid var(--fio); white-space: nowrap; width: 100px; }
+.tab-min td:first-child { font-size: 15px; font-weight: 600; color: var(--nevoa-2); width: auto; white-space: normal; }
+.tab-min tr.alvo td { font-size: 24px; font-weight: 800; }
+.tab-min tr.alvo td:first-child { font-size: 15px; font-weight: 700; color: var(--nevoa); }
+.tab-min .traco { margin-right: 8px; vertical-align: middle; position: relative; top: -1px; }
+
+/* ---------- o painel de asfalto do Desempenho ---------- */
+#minimo, #painel { --fio: var(--asfalto-2); --campo: var(--asfalto-2); --trilho: var(--asfalto-2); --pilula-bg: var(--asfalto-2); }
+.tela > #minimo.card { margin: 14px -4px 0; padding: 18px 20px 8px; border: 0; border-radius: 28px; background: var(--asfalto); gap: 10px; }
+.tela > #minimo:not([hidden]) + .card { margin-top: 0; border-top: 0; }
+
+/* ---------- listas ---------- */
+.item { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--fio); }
+.item + .item, .item + .nota, .nota + .nota { margin-top: calc(-1 * var(--vao)); }
+.item .q { display: block; flex: 1; min-width: 0; font-size: 17px; font-weight: 700; }
+.item .q small { display: block; font-size: 13px; font-weight: 400; color: var(--nevoa-2); }
+.item .q small.perto { display: inline; font-weight: 600; margin-left: 6px; }
+.item .v { font-size: 17px; font-weight: 700; white-space: nowrap; }
+.item .v small { font-size: 13px; font-weight: 600; color: var(--nevoa-2); }
+.item .ed { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font-size: inherit; text-align: left; text-decoration: none; }
+.item .ed:active { background: var(--trilho); }
+.pino { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--asfalto); display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.veredito { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--asfalto); border-radius: 22px; }
+.veredito .txt { flex: 1; min-width: 0; }
+.veredito .txt b { display: block; font-size: 17px; font-weight: 700; }
+.veredito .txt span { font-size: 13px; color: var(--nevoa-2); }
+.veredito .num { font-size: 22px; font-weight: 800; white-space: nowrap; }
+
+/* ---------- "Entenda a conta": recolhido, discreto ---------- */
+.nota { border-top: 1px solid var(--fio); }
+.nota summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; color: var(--nevoa-2); font-size: 15px; cursor: pointer; list-style: none; border-radius: 8px; }
+.nota summary::-webkit-details-marker { display: none; }
+.nota summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 5px 0 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.nota[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.nota > p { margin: 0 0 12px; }
+.nota > .linha { padding: 6px 0; color: var(--nevoa-2); }
+.nota > .linha > span:last-child { color: var(--nevoa); text-align: right; }
+.nota > .linha:last-child, .nota > .faixas { margin-bottom: 10px; }
+
+/* ---------- Mês: calendário ---------- */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal > span { text-align: center; font-size: 13px; color: var(--nevoa-2); padding-bottom: 2px; }
+.cd { min-height: 50px; min-width: 0; padding: 4px 0; border: 0; border-radius: 12px; font-size: 12px; line-height: 1.3; color: var(--nevoa-2); background: var(--fundo-trilho); }
+.cd b { display: block; font-size: 13px; font-weight: 700; color: var(--nevoa); }
+/* quanto mais claro o azul, mais entrou no dia; o valor vai escrito em cada casa */
+.cd.c1 { background: #2D435C; color: #D5DEE8; }
+.cd.c2 { background: #35598A; color: #EEF2F6; }
+.cd.c3 { background: #3F6FA8; color: #EEF2F6; }
+.cd.c4 { background: #7DB4F0; color: #10151C; }
+.cd.c4 b { color: #10151C; }
+.cd.hoje { box-shadow: inset 0 0 0 2px var(--faixa); }
+#calendario .cab h2 { text-align: center; flex: 1; }
+
+/* ---------- Planejar ---------- */
+.plan { display: grid; grid-template-columns: 52px repeat(7, 1fr); gap: 2px; align-items: center; margin: 0 -12px; }
+.plan > span { font-size: 13px; color: var(--nevoa-2); text-align: center; overflow-wrap: anywhere; }
+.plan .ph { text-align: left; white-space: nowrap; color: var(--nevoa); font-size: 11.5px; font-weight: 600; line-height: 1.15; }
+.plan .ph small { display: block; color: var(--nevoa-2); font-size: 11px; font-weight: 400; }
+.pc { min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fundo-trilho); color: var(--asfalto); font-size: 16px; font-weight: 800; }
+.pc[aria-pressed="true"] { background: var(--ganho); }
+
+/* ---------- formulários ---------- */
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: block; min-height: 68px; padding: 10px 14px 9px; border-radius: 18px; background: var(--campo); color: var(--nevoa-2); font-size: 13px; cursor: text; }
+label:focus-within { box-shadow: inset 0 0 0 2px var(--faixa); }
+label input:focus-visible { outline: none; }
+label input { display: block; margin-top: 2px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--nevoa); font: 800 24px/1.25 var(--font); font-variant-numeric: tabular-nums; caret-color: var(--faixa); outline: none; -webkit-appearance: none; appearance: none; }
+label input[type="date"], label input[type="email"], label input[type="password"] { font-size: 19px; font-weight: 700; min-height: 30px; }
+input::-webkit-date-and-time-value { text-align: left; }
+input:-webkit-autofill { -webkit-text-fill-color: var(--nevoa); box-shadow: 0 0 0 100px var(--campo) inset; }
+label.rot { min-height: 0; padding: 0; border-radius: 0; background: none; cursor: default; }
+.campo { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--nevoa-2); }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.duas > * { min-width: 0; }
+.campos { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; }
+.campos > * { min-width: 0; }
+.campos label input { font-size: 26px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips label { display: flex; min-height: 0; padding: 0; border-radius: 999px; background: none; cursor: pointer; }
+.chips label:focus-within { box-shadow: none; }
+.chips input { position: absolute; opacity: 0; width: 1px; }
+.chips span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rua); color: var(--nevoa); font-size: 15px; font-weight: 600; }
+.chips input:checked + span { background: var(--nevoa); box-shadow: none; color: var(--asfalto); font-weight: 700; }
+.chips input:focus-visible + span { outline: 2px solid var(--faixa); outline-offset: 2px; }
+.acoes { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 4px; }
+.acoes > :only-child { grid-column: 1 / -1; }
+.acoes button { min-height: 52px; padding: 0 14px; border: 0; border-radius: 999px; background: none; box-shadow: inset 0 0 0 1.5px var(--rua); color: var(--nevoa); font-size: 16px; font-weight: 700; }
+.acoes .ok { background: var(--faixa); box-shadow: none; color: var(--asfalto); font-weight: 800; }
+.acoes .ok:focus-visible { outline-color: var(--nevoa); }
+.acoes button:disabled { opacity: .5; }
+.erro { color: var(--gasto); font-weight: 700; }
+.erro:empty { display: none; }
+select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 0 40px 0 18px; border: 0; border-radius: 999px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EEF2F6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px; box-shadow: inset 0 0 0 1.5px var(--rua); color: var(--nevoa); font: 700 15px/1 var(--font); font-variant-numeric: tabular-nums; }
+
+/* ---------- entrar ---------- */
+#entrar { width: 100%; max-width: 480px; align-self: center; margin-top: calc(56px + var(--sat)); gap: 16px; }
+#entrar h2 { font-size: 30px; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; }
+
+/* ---------- mapa ---------- */
+.mapa-acoes { display: flex; align-items: flex-end; gap: 10px; }
+.mapa-acoes .link { flex: 1; }
+#mapa-dias { display: flex; flex-direction: column; gap: 6px; }
+#mapa-dias:empty { display: none; }
+#mapa-dias .rot { font-size: 13px; color: var(--nevoa-2); }
+#mapa-area { position: relative; z-index: 0; isolation: isolate; height: 340px; margin: 0 calc(-1 * var(--margem)); background: var(--asfalto-2); }
+#mapa-area .leaflet-popup-content { color: #1B1F27; }
+
+/* ---------- folha (lançar, formulários, oferta) ---------- */
+.fundo-menu { position: fixed; inset: 0; z-index: 25; border: 0; padding: 0; background: rgba(10, 12, 16, .66); }
+#painel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 90vh; overflow-y: auto; border: 0; border-radius: 28px 28px 0 0; padding: 10px 20px calc(24px + var(--sab)); background: var(--asfalto); gap: 12px; }
+#painel::before { content: ''; flex: none; align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--rua); }
+#painel > h2 { min-height: 44px; display: flex; align-items: center; }
+#painel .cab { margin-right: -8px; }
+.escolha { display: flex; flex-direction: column; }
+.escolha button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--fio); border-radius: 0; background: none; color: var(--nevoa); font-size: 17px; font-weight: 700; text-align: left; }
+.escolha button span + span { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--asfalto-2); font-size: 18px; font-weight: 800; line-height: 1; }
+.escolha .e-ganho span + span { color: var(--ganho); }
+.escolha .e-gasto span + span { color: var(--gasto); }
+.escolha .e-cancelar { font-weight: 600; }
+.escolha button[data-cancelar] { justify-content: center; min-height: 52px; margin-top: 12px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rua); font-size: 16px; font-weight: 700; }
+.resultado { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--fio); }
+.escala { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.escala div { font-size: 13px; color: var(--nevoa-2); }
+.escala div::before { content: ''; display: block; height: 8px; border-radius: 4px; margin-bottom: 6px; box-shadow: inset 0 0 0 1.5px var(--rua); }
+.escala div.aqui { color: var(--nevoa); font-weight: 700; }
+.escala div.aqui::before { background: var(--nevoa); box-shadow: none; }
+.resultado h3 { font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; margin-top: 16px; }
+.resultado h3 span { display: block; font-size: 17px; font-weight: 600; color: var(--nevoa-2); letter-spacing: 0; margin-top: 2px; }
+.contas { margin-top: 16px; }
+.rl { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--fio); color: var(--nevoa-2); }
+.rl b { font-size: 20px; font-weight: 800; color: var(--nevoa); white-space: nowrap; }
+.rl b.g { color: var(--ganho); }
+.rl b.c { color: var(--gasto); }
+.regua { position: relative; height: 8px; margin: 2px 0 0; border-radius: 4px; background: var(--asfalto-2); }
+.regua > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--ganho); }
+.regua > u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--nevoa); border-radius: 1px; }
+.regua-leg { position: relative; height: 22px; margin: 8px 0 10px; font-size: 13px; color: var(--nevoa-2); }
+.regua-leg.dupla { height: 40px; }
+.regua-leg span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.regua-leg span.e { transform: none; }
+.regua-leg span.d { transform: translateX(-100%); }
+.resultado .nota { margin-top: 4px; }
+
+/* ---------- doca: rodar + lançar, fixa logo acima das abas ---------- */
+.doca { position: fixed; left: 0; right: 0; bottom: calc(var(--abas) + var(--sab)); z-index: 21; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 16px; background: var(--ardosia); border-top: 1px solid var(--rua); }
+#rodar { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 0 18px; overflow: hidden; border: 0; border-radius: 999px; background: var(--asfalto); color: var(--nevoa); font-size: 15px; font-weight: 700; white-space: nowrap; }
+#rodar .km { font-size: 16px; font-weight: 800; }
+#rodar .km small { font-size: 13px; font-weight: 600; color: var(--nevoa-2); margin-left: 4px; }
+#rodar .acao { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--asfalto-2); }
+#rodar .acao svg { width: 12px; height: 12px; fill: var(--faixa); }
+.fab { flex: none; height: 52px; min-width: 52px; padding: 0; border: 0; border-radius: 999px; background: var(--faixa); color: var(--asfalto); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 800; }
+.fab svg.i { width: 24px; height: 24px; stroke-width: 2.6; }
+.fab:focus-visible { outline-color: var(--nevoa); }
+.fab-rot { display: none; }
+#rodar[hidden] + .fab { padding: 0 22px 0 16px; }
+#rodar[hidden] + .fab .fab-rot { display: inline; }
+
+/* ---------- abas ---------- */
+#menu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 4px calc(6px + var(--sab)); background: var(--asfalto); }
 #menu .marca, #menu .so-desk { display: none; }
-#menu button { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; min-height: 54px; border-radius: 10px; font-size: 12px; font-weight: 500; text-align: center; color: var(--muted); }
-#menu button[aria-current="page"] { background: none; color: var(--ink); font-weight: 600; }
-#menu button[aria-current="page"]::before { content: ''; position: absolute; top: -8px; left: 50%; width: 28px; margin-left: -14px; height: 3px; border-radius: 2px; background: var(--faixa); }
-#rodar { position: fixed; left: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 21; height: 48px; border-radius: 24px; border: 0; padding: 0 18px; background: var(--ink); color: #fff; font: 600 16px/1 var(--font); box-shadow: 0 6px 18px rgba(27, 31, 39, .24); }
-#rodar.on { background: var(--accent); }
-#rodar b { font: 600 18px/1 var(--num); margin-right: 8px; }
-.fab { position: fixed; right: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 21; width: 60px; height: 60px; border-radius: 30px; border: 0; padding: 0 0 4px; background: var(--faixa); color: var(--ink); font: 500 36px/1 var(--num); box-shadow: 0 6px 18px rgba(27, 31, 39, .24); }
+#menu button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 52px; padding: 6px 0 0; border: 0; border-radius: 10px; background: none; color: var(--nevoa-2); font-size: 12px; font-weight: 600; }
+#menu button[aria-current="page"] { color: var(--nevoa); font-weight: 700; }
+#menu button[aria-current="page"]::before { content: ''; position: absolute; top: -6px; left: 50%; width: 22px; height: 4px; margin-left: -11px; border-radius: 0 0 2px 2px; background: var(--faixa); }
+#menu button:focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .barra > i, .regua > i { transition: width .35s ease; }
+  #painel:not([hidden]) { animation: sobe .22s ease-out; }
+}
+@keyframes sobe { from { transform: translateY(24px); opacity: 0; } }
+
 @media (min-width: 820px) {
-  main { max-width: 880px; padding: 20px 24px 60px; }
-  #app { gap: 0 32px; }
-  #menu { position: sticky; top: 20px; left: auto; right: auto; bottom: auto; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; grid-column: 1; grid-row: 1 / span 6; }
-  #menu .marca { display: block; font: 600 20px var(--num); }
+  main { max-width: 900px; padding: 24px 24px 120px; }
+  #app { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 36px; align-items: start; }
+  #app > * { grid-column: 2; }
+  #menu { position: sticky; top: 24px; left: auto; right: auto; bottom: auto; grid-column: 1; grid-row: 1 / span 8; display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 22px; }
+  #menu .marca { display: block; font-size: 20px; font-weight: 800; padding: 6px 12px 12px; }
   #menu .so-desk { display: flex; }
-  #menu button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; min-height: 46px; font-size: 16px; }
-  #menu button[aria-current="page"] { background: var(--nevoa); }
+  #menu button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 14px; min-height: 46px; border-radius: 999px; font-size: 16px; }
+  #menu button[aria-current="page"] { background: var(--asfalto-2); }
   #menu button[aria-current="page"]::before { display: none; }
-  .saldo { margin: 0; border-radius: 22px; padding-top: 16px; }
-  .saldo .topo-h { display: none; }
-  .saldo .nav { margin-top: 0; }
-  .fab { right: 32px; bottom: 32px; }
-  #painel { left: 50%; right: auto; bottom: 24px; width: 480px; margin-left: -240px; border-radius: 24px; padding-bottom: 22px; }
+  .saldo { margin: 0; }
+  .mapa-cab { padding-top: 16px; border: 0; border-radius: 32px; }
+  .barra-topo { padding-top: 0; }
+  .doca { left: auto; right: 32px; bottom: 32px; padding: 0; border: 0; background: none; }
+  #rodar { flex: none; gap: 16px; }
+  #painel { left: 50%; right: auto; bottom: 24px; width: 480px; margin-left: -240px; border-radius: 28px; padding-bottom: 24px; }
 }
 </style>
 </head>
 <body>
 <main>
   <section class="card" id="entrar" hidden>
-    <h2 style="font-size:20px">Lucro Uber</h2>
+    <h2>Lucro Uber</h2>
     <p class="muted">Entre para guardar seus lançamentos na nuvem. Na primeira vez, preencha e toque em Criar conta.</p>
     <form id="login" novalidate>
       <label for="l-email">E-mail<input id="l-email" type="email" autocomplete="username" inputmode="email"></label>
@@ -288,23 +394,25 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   <div id="app" data-t="inicio">
     <header class="barra-topo">
       <h1 id="titulo-tela">Início</h1>
-      <button type="button" class="ic" data-tela="conta" aria-label="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg></button>
+      <button type="button" class="ic" data-tela="conta" aria-label="Conta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg></button>
     </header>
     <button type="button" class="fundo-menu" id="fundo-menu" data-fechamenu="1" aria-label="Fechar" hidden></button>
     <nav id="menu" aria-label="Telas">
       <div class="marca">Lucro Uber</div>
-      <button type="button" data-tela="inicio" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
-      <button type="button" data-tela="mes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span>Mês</span></button>
-      <button type="button" data-tela="horas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Desempenho</span></button>
-      <button type="button" data-tela="plano"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Planejar</span></button>
-      <button type="button" data-tela="carro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.6-5.2A2 2 0 0 1 8.5 9.4h7a2 2 0 0 1 1.9 1.4L19 16M4 16h16v3H4zM7.5 19v1.5M16.5 19v1.5"/></svg><span>Carro</span></button>
-      <button type="button" class="so-desk" data-tela="conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg><span>Conta</span></button>
+      <button type="button" data-tela="inicio" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+      <button type="button" data-tela="mes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span>Mês</span></button>
+      <button type="button" data-tela="horas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-6M12 20V5M18 20v-9"/></svg><span>Desempenho</span></button>
+      <button type="button" data-tela="plano"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Planejar</span></button>
+      <button type="button" data-tela="carro"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5v-3.2a2 2 0 0 1 .3-1L6.6 8.6A2 2 0 0 1 8.4 7.5h7.2a2 2 0 0 1 1.8 1.1l1.8 3.7a2 2 0 0 1 .3 1v3.2M3.5 16.5h17M7 16.5v1.8M17 16.5v1.8M5.5 12.5h13"/></svg><span>Carro</span></button>
+      <button type="button" class="so-desk" data-tela="conta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg><span>Conta</span></button>
     </nav>
-    <button type="button" class="fab" data-lancar="1" aria-label="Lançar ganho ou gasto">+</button>
+    <div class="doca" id="doca">
+      <button type="button" id="rodar" hidden></button>
+      <button type="button" class="fab" data-mais="1" data-lancar="1" aria-label="Lançar ganho ou gasto"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="fab-rot">Lançar</span></button>
+    </div>
     <input type="file" id="arquivo" accept="application/pdf,.pdf,application/octet-stream" hidden>
     <section class="card" id="painel" hidden></section>
     <div class="tela" data-nome="inicio">
-      <button type="button" id="rodar" hidden></button>
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
       <section class="card" id="dia" aria-label="Dia escolhido"></section>
       <section class="card" id="agora" aria-label="Agora" hidden></section>
@@ -315,8 +423,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     </div>
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="minimo" aria-label="Seu mínimo"></section>
-      <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
+      <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
       <section class="card" id="vazio" aria-label="Km sem corrida"></section>
       <section class="card" id="mapa" aria-label="Onde rende"></section>
       <section class="card" id="origem" aria-label="De onde veio o ganho"></section>
@@ -356,6 +464,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   var N0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   var N1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var L2 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+  var N2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
   var DM = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
   var MES = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
@@ -383,7 +492,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
 
   var semana = segundaDe(new Date()), diaSel = iso(hoje());
 
-  // Lançamentos: ganho {valor,data} · gasolina {valor,litros,km?,data} · gasto {valor,cat,data}. Config: {metaDia}.
+  // Lançamentos: ganho {valor,data} ·  gasolina {valor,litros,km?,data} ·  gasto {valor,cat,data}. Config: {metaDia}.
   function itens() {
     var out = [];
     docs.forEach(function (d) {
@@ -488,21 +597,31 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     return { km: dk, kml: l > 0 ? dk / l : null, custoKm: v / dk, lucroKm: (s.ganho - s.gasto) / dk - v / dk };
   }
 
-  var IC_CONTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-5.4 7-5.4s6.2 1.6 7 5.4"/></svg>';
+  var IC_CONTA = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg>';
+  var IC_ESQ = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg>', IC_DIR = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>', IC_X = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  // Ruas de mapa atrás do cabeçalho do Início: o único lugar do app com textura.
+  var RUAS = '<svg class="ruas" viewBox="0 0 390 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="rotate(-17 195 165)" fill="none" stroke="#475465" stroke-linecap="round">' +
+    '<path stroke="#2D3744" stroke-width="46" d="M-80 268 C 60 250, 150 300, 250 282 S 420 250, 520 276"/>' +
+    '<g stroke-width="2.5"><path d="M-100 -30H520M-100 22H520M-100 74H520M-100 178H520M-100 230H300M-100 334H520M-100 386H520"/><path d="M-52 -120V470M6 -120V470M64 -120V230M122 -120V470M238 -120V470M296 -120V470M354 -120V240M412 -120V470M470 -120V470"/></g>' +
+    '<g stroke-width="7" stroke="#4D5B6D"><path d="M-100 126H520M180 -120V470"/><path d="M-90 420 C 40 330, 120 250, 238 126 S 400 -40, 470 -110"/></g></g></svg>';
   function renderSaldo(lista) {
     var fim = mais(semana, 6), s = soma(lista, iso(semana), iso(fim)), atual = iso(semana) === iso(segundaDe(new Date()));
     var xs = [], max = 0, i;
     for (i = 0; i < 7; i++) { var d = iso(mais(semana, i)), g = soma(lista, d, d).ganho; xs.push({ d: d, g: g }); if (g > max) max = g; }
-    var h = '<div class="topo-h"><span class="marca-h">Lucro Uber</span><button type="button" class="ic" data-tela="conta" aria-label="Conta">' + IC_CONTA + '</button></div>' +
-      '<div class="nav"><span><b>' + (atual ? 'Esta semana' : 'Semana') + '</b> ' + esc(DM.format(semana)) + ' a ' + esc(DM.format(fim)) + '</span>' +
-      '<button type="button" data-semana="-1" aria-label="Semana anterior">‹</button>' +
-      '<button type="button" data-semana="1" aria-label="Próxima semana"' + (atual ? ' disabled' : '') + '>›</button></div>' +
-      '<span class="rot">' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b class="valor n">' + reais(s.sobrou) + '</b>' +
-      '<div class="par n"><span><small>ganhei</small>' + BRL.format(s.ganho) + '</span><span><small>gastei</small>' + BRL.format(s.gastei) + '</span><span><small>margem</small>' + s.margem + '</span></div>' +
+    var h = '<div class="mapa-cab">' + RUAS + '<div class="topo"><div class="semana">' +
+      '<button type="button" class="seta" data-semana="-1" aria-label="Semana anterior">' + IC_ESQ + '</button>' +
+      '<span>' + (atual ? 'Esta semana' : 'Semana') + '<i class="pt"></i><b>' + esc(DM.format(semana)) + ' a ' + esc(DM.format(fim)) + '</b></span>' +
+      '<button type="button" class="seta" data-semana="1" aria-label="Próxima semana"' + (atual ? ' disabled' : '') + '>' + IC_DIR + '</button></div>' +
+      '<button type="button" class="ic" data-tela="conta" aria-label="Conta">' + IC_CONTA + '</button></div>' +
+      '<div class="heroi"><div class="heroi-rotulo">' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + ' na semana</div>' +
+      '<div class="heroi-valor n">' + (s.sobrou < 0 ? '−' : '') + '<small>R$</small>' + N2.format(Math.abs(s.sobrou)) + '</div>' +
+      '<div class="h-trio n"><div><span>Ganhei</span><b class="g">' + (s.ganho > 0 ? '+' : '') + BRL.format(s.ganho) + '</b></div>' +
+      '<div><span>Gastei</span><b class="c">' + (s.gastei > 0 ? '−' : '') + BRL.format(s.gastei) + '</b></div>' +
+      '<div><span>Margem</span><b>' + s.margem + '</b></div></div></div></div>' +
       '<div class="dias" id="dias" role="group" aria-label="Dias da semana">';
     xs.forEach(function (x, k) {
       h += '<button type="button" data-dia="' + x.d + '" aria-pressed="' + (x.d === diaSel) + '" aria-label="' + SEM[k] + (x.g > 0 ? ', ganhou ' + BRL0.format(x.g) : ', sem ganhos') + '">' +
-        '<em class="n">' + (x.g > 0 ? N0.format(x.g) : '') + '</em><span class="col"><i style="height:' + (x.g > 0 ? Math.max(8, x.g / max * 100).toFixed(0) : 0) + '%"></i></span><span>' + SEMC[k] + '</span></button>';
+        '<em class="n">' + (x.g > 0 ? N0.format(x.g) : '') + '</em><span class="col"><i' + (x.g > 0 ? ' style="height:' + Math.max(8, x.g / max * 100).toFixed(0) + '%"' : ' class="vazio"') + '></i></span><span class="dn">' + SEMC[k] + '</span><i class="traco"></i></button>';
     });
     $('#saldo').innerHTML = h + '</div>';
   }
@@ -511,22 +630,22 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var s = soma(lista, diaSel, diaSel), m = meta(), doDia = lista.filter(function (x) { return x.data === diaSel; });
     var h = '<div class="cab"><h2>' + esc(maiuscula(DIA.format(deIso(diaSel)))) + '</h2>' +
       '<button type="button" class="link" data-novo="meta">' + (m ? 'Meta ' + BRL0.format(m) : 'Definir meta') + '</button></div>';
-    h += '<div class="trio n"><div><span>Ganhei</span><b class="g">' + BRL0.format(s.ganho) + '</b></div><div><span>Gastei</span><b class="c">' + BRL0.format(s.gastei) + '</b></div>' +
+    h += '<div class="trio n"><div><span>Ganhei</span><b class="g">' + (s.ganho > 0 ? '+' : '') + BRL0.format(s.ganho) + '</b></div><div><span>Gastei</span><b class="c">' + (s.gastei > 0 ? '−' : '') + BRL0.format(s.gastei) + '</b></div>' +
       '<div><span>' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b>' + BRL0.format(Math.abs(s.sobrou)) + '</b></div></div>';
     var fd = 0; fixos().forEach(function (f) { fd += porDia(f); });
     var emp = fd > 0 ? fd / (taxa != null && taxa < 0.95 ? 1 - taxa : 1) : 0;
     if (m) {
-      h += '<div><div class="barra"><i style="width:' + (Math.max(0, Math.min(1, s.ganho / m)) * 100).toFixed(1) + '%"></i></div>' +
-        '<p class="small" style="margin-top:6px">' + (s.ganho >= m ? 'Meta batida.' : 'Faltam <b class="n">' + BRL0.format(m - s.ganho) + '</b> para a meta' + emHoras(m - s.ganho) + '.') + '</p></div>';
+      h += '<div class="meta"><div class="barra" role="img" aria-label="' + Math.round(Math.max(0, Math.min(1, s.ganho / m)) * 100) + '% da meta"><i style="width:' + (Math.max(0, Math.min(1, s.ganho / m)) * 100).toFixed(1) + '%"></i></div>' +
+        '<p>' + (s.ganho >= m ? 'Meta batida.' : 'Faltam <b class="n">' + BRL0.format(m - s.ganho) + '</b> para a meta' + emHoras(m - s.ganho) + '.') + '</p></div>';
     }
-    if (emp > 0 && (!m || s.ganho < emp)) h += '<p class="small">' + (s.ganho >= emp ? 'Carro e gasolina do dia já estão pagos.' : 'Faltam <b class="n">' + BRL0.format(emp - s.ganho) + '</b> para pagar o carro e a gasolina do dia' + (m ? '' : emHoras(emp - s.ganho)) + '.') + '</p>';
+    if (emp > 0 && (!m || s.ganho < emp)) h += '<p>' + (s.ganho >= emp ? 'Carro e gasolina do dia já estão pagos.' : 'Faltam <b class="n">' + BRL0.format(emp - s.ganho) + '</b> para pagar o carro e a gasolina do dia' + (m ? '' : emHoras(emp - s.ganho)) + '.') + '</p>';
     if (!doDia.length) h += '<p class="muted">Nada lançado neste dia.</p>';
     doDia.forEach(function (x) {
       var g = x.tipo === 'ganho', nome = g ? 'Uber' : x.tipo === 'gasolina' ? 'Abastecimento' : (x.cat || 'Outro gasto');
       var consumo = x.tipo === 'gasolina' && taxa != null, daRes = daReserva(x, reserva());
       var extra = g ? (x.corridas ? x.corridas + ' corridas' : '') : '';
-      if (x.tipo === 'gasolina' && x.litros > 0) extra = L2.format(x.litros) + ' L · ' + BRL.format(x.valor / x.litros) + ' o litro';
-      if (x.tipo === 'gasolina' && x.km > 0) extra += (extra ? ' · ' : '') + N0.format(x.km) + ' km';
+      if (x.tipo === 'gasolina' && x.litros > 0) extra = L2.format(x.litros) + ' L ·  ' + BRL.format(x.valor / x.litros) + ' o litro';
+      if (x.tipo === 'gasolina' && x.km > 0) extra += (extra ? ' ·  ' : '') + N0.format(x.km) + ' km';
       if (daRes) extra = 'sai da reserva';
       h += '<div class="item"><button type="button" class="ed" data-editar="' + esc(x.id) + '" aria-label="Editar ' + esc(nome) + ', ' + BRL.format(x.valor) + '"><span class="q">' + esc(nome) + (extra ? '<small>' + extra + '</small>' : '') + '</span>' +
         '<span class="v n ' + (g ? 'g' : consumo || daRes ? 'muted' : 'c') + '">' + (g ? '+' : consumo || daRes ? '' : '−') + BRL.format(x.valor) + '</span></button>' +
@@ -540,8 +659,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (s.fixo > 0) conta += lin('Custos fixos do dia', '−' + BRL.format(s.fixo));
     if (emp > 0) conta += lin('Ponto de equilíbrio do dia', BRL0.format(emp));
     var kmd = kms()[diaSel];
-    if (kmd) conta += lin('Km rodados', N0.format(kmd) + ' km' + (s.ganho > 0 ? ' · ' + BRL.format(s.ganho / kmd) + ' por km' : ''));
-    if (md >= 20) conta += lin('Tempo rodando', hm(md) + ' · ' + BRL0.format(s.ganho / (md / 60)) + ' por hora');
+    if (kmd) conta += lin('Km rodados', N0.format(kmd) + ' km' + (s.ganho > 0 ? ' ·  ' + BRL.format(s.ganho / kmd) + ' por km' : ''));
+    if (md >= 20) conta += lin('Tempo rodando', hm(md) + ' ·  ' + BRL0.format(s.ganho / (md / 60)) + ' por hora');
     if (conta) h += '<details class="nota"><summary>Conta do dia</summary>' + conta + '</details>';
     $('#dia').innerHTML = h;
   }
@@ -550,18 +669,17 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function renderMes(lista) {
     var h = hoje(), ini = new Date(h.getFullYear(), h.getMonth(), 1), fim = new Date(h.getFullYear(), h.getMonth() + 1, 0);
     var de = iso(ini), ate = iso(fim), hojeIso = iso(h), s = soma(lista, de, ate);
-    var html = '<h3>Resumo do mês</h3><div class="grade n">' +
-      '<div><span>' + (s.sobrou < 0 ? 'Faltou' : 'Sobrou') + '</span><b>' + reais(s.sobrou) + '</b></div>' +
-      '<div><span>Margem</span><b>' + s.margem + '</b></div>' +
-      '<div><span>Ganhei</span><b class="g">' + BRL.format(s.ganho) + '</b></div>' +
-      '<div><span>Gastei</span><b class="c">' + BRL.format(s.gastei) + '</b></div></div>';
+    var html = '<h3>Resumo do mês</h3><div class="grande n"><b>' + reais(s.sobrou) + '</b><span>' + (s.sobrou < 0 ? 'faltou no mês' : 'sobrou no mês') + '</span></div>' +
+      '<div class="trio calmo n"><div><span>Ganhei</span><b class="g">' + (s.ganho > 0 ? '+' : '') + BRL.format(s.ganho) + '</b></div>' +
+      '<div><span>Gastei</span><b class="c">' + (s.gastei > 0 ? '−' : '') + BRL.format(s.gastei) + '</b></div>' +
+      '<div><span>Margem</span><b>' + s.margem + '</b></div></div>';
 
     // Um bloco só até o fim do mês: quanto do carro já está pago e como o mês deve fechar.
     var fMes = custoFixo(de, ate, true), contrib = s.ganho - s.gasolina - s.gasto, bloco = '';
     if (fMes > 0) {
       var p = Math.max(0, Math.min(1, contrib / fMes));
       bloco += '<div><div class="linha"><span>Carro do mês já pago</span><span class="n"><b>' + BRL0.format(Math.max(0, contrib)) + '</b> de ' + BRL0.format(fMes) + '</span></div>' +
-        '<div class="barra" style="margin-top:8px"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div></div>';
+        '<div class="barra"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div></div>';
     }
     var dias = {}; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0 && x.data >= de && x.data <= hojeIso) dias[x.data] = 1; });
     var rodados = Object.keys(dias).sort(), n = rodados.length, restantes = Math.round((fim - h) / 864e5);
@@ -589,9 +707,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
 
   function renderCarro(lista) {
-    var c = carro(lista), h = '<h3>Carro</h3>';
+    var c = carro(lista), h = '<h3>Gasolina e consumo</h3>';
     h += taxa != null
-      ? '<p>De cada R$ 100 ganhos, <b class="n">' + BRL0.format(taxa * 100) + '</b> viram gasolina.</p>' +
+      ? '<div class="grande n"><b>' + BRL0.format(taxa * 100) + '</b><span>de gasolina a cada R$ 100 ganhos</span></div>' +
         '<p class="muted small">A gasolina é descontada pelo que você rodou, não pelo dia em que pagou. A conta usa o que foi abastecido depois do primeiro tanque.</p>'
       : '<p class="muted small">Por enquanto a gasolina é descontada no dia em que você paga. Com dois abastecimentos lançados, o app passa a descontar pelo que você rodou.</p>';
     if (c.faltam) {
@@ -606,8 +724,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     }
     if (!c.kml) {
       var gk = gasKm(lista), inf = Number(cfg().kmL) || 0;
-      h += '<p>' + (inf ? 'Consumo informado: <b class="n">' + N1.format(inf) + ' km/l</b>' + (gk ? ', gasolina a <b class="n">' + BRL.format(gk) + '</b> por km' : '') + '. ' : '') +
-        '<button type="button" class="link" data-novo="consumo">' + (inf ? 'Trocar' : 'Informar o consumo do carro') + '</button></p>';
+      h += (inf ? '<p>Consumo informado: <b class="n">' + N1.format(inf) + ' km/l</b>' + (gk ? ', gasolina a <b class="n">' + BRL.format(gk) + '</b> por km' : '') + '.</p>' : '') +
+        '<div><button type="button" class="link" data-novo="consumo">' + (inf ? 'Trocar o consumo' : 'Informar o consumo do carro') + '</button></div>';
     }
     var km = kms(), tk = 0, tg = 0, nd = 0, porData = {};
     lista.forEach(function (x) { if (x.tipo === 'ganho') porData[x.data] = (porData[x.data] || 0) + x.valor; });
@@ -641,13 +759,13 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     document.querySelectorAll('.tela').forEach(function (t) { t.hidden = t.dataset.nome !== tela; });
     document.querySelectorAll('#menu [data-tela]').forEach(function (b) { if (b.dataset.tela === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('#titulo-tela').textContent = TELAS[tela]; $('#app').dataset.t = tela;
-    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = tela === 'inicio' ? '#1B1F27' : '#FFFFFF';
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = '#323D4B';
     menu(false); window.scrollTo(0, 0);
   }
   function renderConta() {
-    var h = '<h3>Conta</h3>';
+    var h = '<h3>Sua conta</h3>';
     if (usuario && usuario.email) h += '<p>' + esc(usuario.email) + '</p>';
-    h += '<p class="muted small">' + esc($('#status').textContent) + '</p>';
+    h += '<p class="muted">' + esc($('#status').textContent) + '</p>';
     if (modo === 'nuvem') h += '<div><button type="button" class="link" data-sair="1">Sair da conta</button></div>';
     $('#conta').innerHTML = h;
   }
@@ -722,7 +840,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (a == null) { sem++; return; }
       if (a) { ac++; if (o.veredito === 'nao') { ruins++; ruinsV += o.valor; } } else { re++; if (o.veredito === 'vale') boas++; }
     });
-    var h = '<h3>Ofertas avaliadas</h3><div class="grade n"><div><span>Aceitas</span><b>' + ac + '</b></div><div><span>Recusadas</span><b>' + re + '</b></div>' + (sem ? '<div><span>Sem resposta</span><b>' + sem + '</b></div>' : '') + '</div>';
+    var h = '<h3>Ofertas avaliadas</h3><div class="conta-par n"><div><b>' + ac + '</b><span>' + (ac === 1 ? 'aceita' : 'aceitas') + '</span></div><div><b>' + re + '</b><span>' + (re === 1 ? 'recusada' : 'recusadas') + '</span></div>' + (sem ? '<div><b>' + sem + '</b><span>sem resposta</span></div>' : '') + '</div>';
     if (ruins) h += '<p>Você aceitou <b>' + ruins + '</b> que ' + (ruins === 1 ? 'ficava' : 'ficavam') + ' abaixo do seu custo (' + BRL.format(ruinsV) + ' no total).</p>';
     if (boas) h += '<p>Você recusou <b>' + boas + '</b> que ' + (boas === 1 ? 'pagava' : 'pagavam') + ' no ritmo da meta.</p>';
     if (!ruins && !boas && ac + re > 0) h += '<p>Suas decisões bateram com a conta: nenhuma aceita abaixo do custo, nenhuma boa recusada.</p>';
@@ -733,11 +851,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var d = diaMedio(lista), el = $('#minimo');
     if (!d || d.kmCorrDia < 5) { el.hidden = true; return; }
     el.hidden = false;
-    var m = meta(), h = '<h3>Seu mínimo para aceitar</h3><div class="grade n">' +
-      '<div><span>Por km, para não ter prejuízo</span><b class="c">' + BRL.format(d.custoDia / d.kmCorrDia) + '</b></div>' +
-      (d.minCorrDia > 0 ? '<div><span>Por minuto, para não ter prejuízo</span><b class="c">' + BRL.format(d.custoDia / d.minCorrDia) + '</b></div>' : '') +
-      (m ? '<div><span>Por km, para bater a meta</span><b class="g">' + BRL.format(m / d.kmCorrDia) + '</b></div>' : '') +
-      (m && d.minCorrDia > 0 ? '<div><span>Por minuto, para bater a meta</span><b class="g">' + BRL.format(m / d.minCorrDia) + '</b></div>' : '') + '</div>';
+    var m = meta(), mn = d.minCorrDia > 0, h = '<h3>Seu mínimo para aceitar</h3><table class="tab-min n"><tr><th scope="col"><span class="vh">Objetivo</span></th><th scope="col">por km</th>' + (mn ? '<th scope="col">por minuto</th>' : '') + '</tr>' +
+      '<tr><td>Para não ter prejuízo</td><td>' + BRL.format(d.custoDia / d.kmCorrDia) + '</td>' + (mn ? '<td>' + BRL.format(d.custoDia / d.minCorrDia) + '</td>' : '') + '</tr>' +
+      (m ? '<tr class="alvo"><td><i class="traco"></i>Para bater a meta</td><td>' + BRL.format(m / d.kmCorrDia) + '</td>' + (mn ? '<td>' + BRL.format(m / d.minCorrDia) + '</td>' : '') + '</tr>' : '') + '</table>';
     h += '<p class="muted small">Divida o valor da oferta pelos km (ou pelos minutos) e compare. Conta feita com ' + d.n + (d.n === 1 ? ' dia' : ' dias') + ' de km medidos: gasolina e custos fixos de um dia, divididos pelos km ' +
       (d.fracao ? 'em corrida (' + Math.round(d.fracao * 100) + '% do que você roda)' : 'que você roda (ainda sem separar os km sem corrida)') + ' e pelos minutos em corrida.</p>';
     el.innerHTML = h;
@@ -746,18 +862,20 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var o = ocupacao(lista), el = $('#vazio'), tot = o.corr + o.vazio;
     if (tot < 5) { el.hidden = true; return; }
     el.hidden = false;
-    var h = '<h3>Km sem corrida</h3><div class="grade n"><div><span>Sem corrida</span><b class="c">' + Math.round(o.vazio / tot * 100) + '%</b></div>' +
-      '<div><span>Km sem corrida</span><b>' + N0.format(o.vazio) + '</b></div><div><span>Km em corrida</span><b>' + N0.format(o.corr) + '</b></div>' +
-      (taxa != null && diaMedio(lista) ? '<div><span>Gasolina sem corrida</span><b class="c">' + BRL0.format(o.vazio * diaMedio(lista).ganho * taxa / diaMedio(lista).km) + '</b></div>' : '') + '</div>';
+    var dmv = taxa != null ? diaMedio(lista) : null;
+    var h = '<h3>Km sem corrida</h3><div class="grande n"><b>' + Math.round(o.vazio / tot * 100) + '%</b><span>dos km rodados' + (dmv ? ', <span class="c">−' + BRL0.format(o.vazio * dmv.ganho * taxa / dmv.km) + '</span> de gasolina' : '') + '</span></div>' +
+      '<div class="partes" role="img" aria-label="' + N0.format(o.corr) + ' km em corrida, ' + N0.format(o.vazio) + ' km sem corrida"><i style="flex:' + o.corr.toFixed(1) + '"></i><i style="flex:' + o.vazio.toFixed(1) + '"></i></div>' +
+      '<div class="partes-leg n"><span><b>' + N0.format(o.corr) + ' km</b> em corrida</span><span><b>' + N0.format(o.vazio) + ' km</b> sem corrida</span></div>';
     var bl = o.blocos.filter(function (b) { return b.corr + b.vazio >= 3; });
     if (bl.length > 1) {
-      h += '<div class="bloco"><h3>Por horário</h3>';
+      h += '<details class="nota"><summary>Por horário</summary><div class="faixas">';
       bl.forEach(function (b) {
         var pv = b.vazio / (b.corr + b.vazio) * 100;
-        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h</span><div><div class="barra"><i style="width:' + pv.toFixed(1) + '%;background:var(--gasto)"></i></div>' +
-          '<small class="n">' + N0.format(b.vazio) + ' km sem corrida de ' + N0.format(b.corr + b.vazio) + '</small></div><b class="n">' + Math.round(pv) + '%</b></div>';
+        h += '<div class="faixa"><div class="l1"><b class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h</b><span class="v n">' + Math.round(pv) + '<small>%</small></span></div>' +
+          '<div class="barra risca"><i style="width:' + pv.toFixed(1) + '%"></i></div>' +
+          '<small class="n">' + N0.format(b.vazio) + ' km sem corrida de ' + N0.format(b.corr + b.vazio) + '</small></div>';
       });
-      h += '</div>';
+      h += '</div></details>';
     }
     h += '<p class="muted small">Em corrida vai do pedido até o fim da viagem, então inclui o caminho até o passageiro. Sem corrida é todo o resto: esperando, voltando, indo para casa. ' + o.dias + (o.dias === 1 ? ' dia' : ' dias') + ' com trajeto e relatório.</p>';
     el.innerHTML = h;
@@ -813,11 +931,12 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     ls.forEach(function (o) { o.ph = o.valor / ((o.min + o.espera) / 60); });
     ls.sort(function (a, b) { return b.ph - a.ph; });
     if (ls.length) {
-      h += '<h3>Onde esperar agora</h3>';
-      ls.slice(0, 3).forEach(function (o) {
+      h += '<div class="cab"><h3>Onde esperar agora</h3><span class="muted small n">entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h</span></div>';
+      ls.slice(0, 3).forEach(function (o, i) {
         var nome = bairro(o), onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
-        h += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:flex;flex:1;justify-content:space-between;gap:10px">' +
-          '<span><b>' + esc(nome || onde) + '</b><small class="muted" style="display:block">' + (nome && aqui ? onde + ' · ' : '') + o.n + ' corridas · espera de ' + Math.round(o.espera / o.n) + ' min por corrida</small></span><b class="n g">' + BRL0.format(o.ph) + '/h</b></a></div>';
+        h += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener">' +
+          '<span class="pino n" aria-hidden="true">' + (i + 1) + '</span><span class="q">' + esc(nome || onde) + (nome && aqui ? '<small class="perto">' + onde + '</small>' : '') +
+          '<small class="n">' + o.n + ' corridas<i class="pt"></i>espera média de ' + Math.round(o.espera / o.n) + ' min</small></span><span class="v n">' + BRL0.format(o.ph) + '<small>/h</small></span></a></div>';
       });
       pedirBairros(ls.slice(0, 3));
       h += '<p class="muted small">Áreas de cerca de 1 km onde, entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h, as suas corridas renderam mais por hora, já contando o tempo parado esperando. Toque para abrir no mapa. Só entra área com 3 corridas ou mais nesse horário.</p>';
@@ -827,13 +946,12 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       var km = distKm(aqui, casa) * RUA, gasKm = d.ganho * taxa / d.km, ganhoKm = d.ganho / (d.km * (d.fracao || 1));
       if (km >= 1) {
         h += '<div class="bloco"><h3>Voltar para casa</h3><div class="grade n"><div><span>Distância</span><b>' + N0.format(km) + ' km</b></div>' +
-          '<div><span>Gasolina, voltando vazio</span><b class="c">' + BRL.format(km * gasKm) + '</b></div>' +
-          '<div><span>Uma corrida nesse caminho paga cerca de</span><b class="g">' + BRL0.format(km * ganhoKm) + '</b></div></div>' +
-          '<p><b>' + (km >= 4 ? 'Vale ligar o destino da Uber.' : 'Perto assim, o destino da Uber quase não faz diferença.') + '</b></p>' +
+          '<div><span>Gasolina, voltando vazio</span><b class="c">−' + BRL.format(km * gasKm) + '</b></div></div>' +
+          '<div class="veredito"><div class="txt"><b>' + (km >= 4 ? 'Vale ligar o destino da Uber' : 'Perto assim, o destino da Uber quase não faz diferença') + '</b><span>Uma corrida nesse caminho paga cerca de</span></div><span class="num n g">+' + BRL0.format(km * ganhoKm) + '</span></div>' +
           '<p class="muted small">Distância em linha reta, aumentada em 35% para aproximar o caminho pela rua. A corrida no caminho é uma estimativa pelo seu ganho médio por km em corrida; o destino da Uber pode demorar a achar passageiro.</p></div>';
       }
     }
-    if (aqui && NATIVO) h += '<div><button type="button" class="link" data-casa="1">' + (casa ? 'Trocar o lugar de casa para onde estou agora' : 'Marcar este lugar como casa') + '</button></div>';
+    if (aqui && NATIVO) h += '<div><button type="button" class="link contorno largo" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button></div>';
     el.hidden = !h; el.innerHTML = h;
   }
   function marcarCasa() {
@@ -854,10 +972,10 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (!ls.length && !dias.length) { el.hidden = true; return; }
     el.hidden = false;
     if (dias.indexOf(mapaDia) < 0) mapaDia = dias[0] || null;
-    if (!$('#mapa-area')) el.innerHTML = '<h3>Mapa</h3><div id="mapa-dias"></div><button type="button" class="link" data-mapa="1">Abrir o mapa</button><div id="mapa-area" hidden></div>' +
+    if (!$('#mapa-area')) el.innerHTML = '<h3>Mapa</h3><div class="mapa-acoes"><div id="mapa-dias"></div><button type="button" class="link" data-mapa="1">Abrir o mapa</button></div><div id="mapa-area" hidden></div>' +
       '<p class="muted small">Linha escura: por onde você passou no dia escolhido. Nos dias gravados antes de 08/12, ela tem um ponto por minuto e corta as curvas. Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
-    $('#mapa-dias').innerHTML = dias.length ? '<label for="mapa-dia" style="display:flex;gap:8px;align-items:center;margin:0 0 8px">Trajeto do dia <select id="mapa-dia">' +
-      dias.slice(0, 30).map(function (d) { return '<option value="' + d + '"' + (d === mapaDia ? ' selected' : '') + '>' + d.slice(8) + '/' + d.slice(5, 7) + '</option>'; }).join('') + '</select></label>' : '';
+    $('#mapa-dias').innerHTML = dias.length ? '<label class="rot" for="mapa-dia">Trajeto do dia</label><select id="mapa-dia">' +
+      dias.slice(0, 30).map(function (d) { return '<option value="' + d + '"' + (d === mapaDia ? ' selected' : '') + '>' + d.slice(8) + '/' + d.slice(5, 7) + '</option>'; }).join('') + '</select>' : '';
     if (mapaL) desenharMapa(ls);
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'mapa-dia') { mapaDia = e.target.value; if (mapaL) desenharMapa(lugares(itens())); } });
@@ -882,7 +1000,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       pts.push([o.lat, o.lon]);
       if (o.espera >= 10) L.circleMarker([o.lat, o.lon], { radius: Math.min(26, 8 + o.espera / 6), color: '#B84E08', weight: 2, fill: false, dashArray: '4 4' }).addTo(mapaL.camada).bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + 'Esperando aqui: ' + hm(o.espera));
       if (o.n) L.circleMarker([o.lat, o.lon], { radius: 6 + 16 * Math.sqrt(o.valor / maxV), color: '#1457D9', weight: 1, fillColor: '#1457D9', fillOpacity: .55 }).addTo(mapaL.camada)
-        .bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' · ' + BRL0.format(o.valor) + (o.min > 0 ? ' · ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
+        .bindPopup((bairro(o) ? '<b>' + esc(bairro(o)) + '</b><br>' : '') + o.n + (o.n === 1 ? ' corrida' : ' corridas') + ' ·  ' + BRL0.format(o.valor) + (o.min > 0 ? ' ·  ' + BRL0.format(o.valor / (o.min / 60)) + '/h em corrida' : '') + (o.espera >= 5 ? '<br>Esperando aqui: ' + hm(o.espera) : ''));
     });
     // O caminho do dia escolhido, com o começo e o fim marcados.
     var dk = docs.filter(function (d) { return d.id === 'km-' + mapaDia; })[0];
@@ -894,7 +1012,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       var rel = function (m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       L.polyline(linha, { color: '#10233F', weight: 4, opacity: .85 }).addTo(mapaL.camada);
       L.circleMarker(linha[0], { radius: 6, color: '#10233F', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Começo, ' + rel(t[0][0]));
-      L.circleMarker(linha[linha.length - 1], { radius: 6, color: '#10233F', weight: 2, fillColor: '#10233F', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Fim, ' + rel(t[t.length - 1][0]) + ' · ' + N1.format(Number(dk.km) || 0) + ' km');
+      L.circleMarker(linha[linha.length - 1], { radius: 6, color: '#10233F', weight: 2, fillColor: '#10233F', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Fim, ' + rel(t[t.length - 1][0]) + ' ·  ' + N1.format(Number(dk.km) || 0) + ' km');
       pts = ls.length ? pts.concat(linha) : linha;
     }
     if (pts.length) mapaL.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
@@ -934,34 +1052,37 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     lst.forEach(function (d) { tMin += d.min; tGanho += d.ganho; tCorr += d.corridas; });
     if (!tMin) { $('#horas').innerHTML = h + '<p class="muted">Ainda não há corridas com horário suficiente para calcular.</p>'; return; }
     var ph = tGanho / (tMin / 60);
-    h += '<div class="grade n"><div><span>Por hora</span><b class="g">' + BRL.format(ph) + '</b></div>' +
-      '<div><span>' + (taxa != null ? 'Por hora, sem a gasolina' : 'Por corrida') + '</span><b>' + BRL.format(taxa != null ? ph * (1 - taxa) : tGanho / Math.max(1, tCorr)) + '</b></div>' +
-      '<div><span>Tempo rodando</span><b>' + hm(tMin) + '</b></div><div><span>Corridas</span><b>' + tCorr + '</b></div></div>';
+    h += '<div class="grande n"><b class="g">' + BRL.format(ph) + '</b><span>por hora</span></div>' +
+      '<div class="miudos n"><span>' + (taxa != null ? 'sem a gasolina' : 'por corrida') + ' <b>' + BRL.format(taxa != null ? ph * (1 - taxa) : tGanho / Math.max(1, tCorr)) + '</b></span>' +
+      '<span><b>' + hm(tMin) + '</b> rodando<i class="pt"></i><b>' + tCorr + '</b> ' + (tCorr === 1 ? 'corrida' : 'corridas') + '</span></div>';
 
     var bons = blocos.map(function (b, k) { b.k = k; b.ph = b.min >= 30 ? b.valor / (b.min / 60) : 0; return b; }).filter(function (b) { return b.min >= 30; });
     if (bons.length) {
       var max = Math.max.apply(null, bons.map(function (b) { return b.ph; })), melhor = bons.length > 1 ? bons.filter(function (b) { return b.ph === max; })[0] : null;
       var dm = diaMedio(lista), cHora = dm && dm.custoHora;
-      h += '<div class="bloco"><h3>Horários</h3>';
+      h += '<div class="faixas">';
       bons.forEach(function (b) {
-        h += '<div class="faixa"><span class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h' + (b === melhor ? '<small>melhor</small>' : cHora && b.ph < cHora ? '<small class="al">abaixo do custo</small>' : '') + '</span>' +
-          '<div><div class="barra"><i style="width:' + (max > 0 ? b.ph / max * 100 : 0).toFixed(1) + '%"></i></div><small class="n">' + hm(b.min) + ' rodando · ' + b.corridas + (b.corridas === 1 ? ' corrida' : ' corridas') + '</small></div>' +
-          '<b class="n">' + BRL0.format(b.ph) + '/h</b></div>';
+        var baixo = b !== melhor && cHora && b.ph < cHora;
+        h += '<div class="faixa"><div class="l1"><b class="n">' + b.k * 2 + 'h–' + (b.k * 2 + 2) + 'h</b>' + (b === melhor ? '<small class="selo"><i class="traco"></i>melhor</small>' : baixo ? '<small class="al selo">abaixo do custo</small>' : '') +
+          '<span class="v n">' + BRL0.format(b.ph) + '<small>/h</small></span></div>' +
+          '<div class="barra' + (baixo ? ' risca' : '') + '"><i style="width:' + (max > 0 ? b.ph / max * 100 : 0).toFixed(1) + '%"></i>' + (cHora && max > 0 ? '<u style="left:' + Math.min(100, cHora / max * 100).toFixed(1) + '%"></u>' : '') + '</div>' +
+          '<small class="n">' + hm(b.min) + ' rodando<i class="pt"></i>' + b.corridas + (b.corridas === 1 ? ' corrida' : ' corridas') + '</small></div>';
       });
       h += '</div>';
+      if (cHora) h += '<div class="chave n"><u></u>Rodar custa cerca de ' + BRL0.format(cHora) + ' por hora</div>';
     }
     var sem = SEM.map(function (nome, k) { return { k: k, min: 0, ganho: 0, n: 0 }; });
     lst.forEach(function (d) { var w = sem[(deIso(d.data).getDay() + 6) % 7]; w.min += d.min; w.ganho += d.ganho; w.n++; });
     sem = sem.filter(function (w) { return w.n; });
     sem.forEach(function (w) { w.ph = w.ganho / (w.min / 60); });
     var maxS = Math.max.apply(null, sem.map(function (w) { return w.ph; })), topo = sem.length > 1 ? sem.filter(function (w) { return w.ph === maxS; })[0] : null;
-    h += '<div class="bloco"><h3>Dias da semana</h3>';
+    h += '<div class="bloco"><h3>Dias da semana</h3><table class="tabela n"><tr><th scope="col"><span class="vh">Dia</span></th><th scope="col">média por dia</th><th scope="col">por hora</th></tr>';
     sem.forEach(function (w) {
-      h += '<div class="faixa"><span>' + SEM[w.k] + (w === topo ? '<small>melhor</small>' : '') + '</span>' +
-        '<div><div class="barra"><i style="width:' + (w.ph / maxS * 100).toFixed(1) + '%"></i></div><small class="n">média de ' + BRL0.format(w.ganho / w.n) + ' por dia · ' + w.n + (w.n === 1 ? ' dia' : ' dias') + '</small></div>' +
-        '<b class="n">' + BRL0.format(w.ph) + '/h</b></div>';
+      h += '<tr><td>' + SEM[w.k] + (w === topo ? '<small class="selo"><i class="traco"></i>melhor</small>' : '') + '</td>' +
+        '<td>' + BRL0.format(w.ganho / w.n) + '<i class="pt"></i>' + w.n + (w.n === 1 ? ' dia' : ' dias') + '</td>' +
+        '<td>' + BRL0.format(w.ph) + '<small>/h</small></td></tr>';
     });
-    h += '</div>';
+    h += '</table></div>';
     var dm2 = diaMedio(lista);
     if (dm2 && dm2.custoHora) h += '<p class="muted small">Rodar custa cerca de ' + BRL0.format(dm2.custoHora) + ' por hora (gasolina e custos fixos). Horário que rende menos que isso aparece como "abaixo do custo".</p>';
     h += '<p class="muted small">O tempo vai do pedido da primeira corrida ao fim da última; pausa de mais de 1 hora entre corridas não conta. ' +
@@ -982,7 +1103,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         var v = Number(d.valor) || 0;
         if (d.sub) return;
         if (/^promo/i.test(d.nome)) promo += v;   // 'Promoção' e 'Promotion'
-        h += (i ? '</div>' : '') + '<div class="origem"><div class="linha"><span><b>' + esc(nomeItem(d.nome)) + '</b></span><span class="n"><b>' + BRL.format(v) + '</b> · ' + (total > 0 ? N0.format(v / total * 100) : 0) + '%</span></div>' +
+        h += (i ? '</div>' : '') + '<div class="origem"><div class="linha"><span><b>' + esc(nomeItem(d.nome)) + '</b></span><span class="n"><b>' + BRL.format(v) + '</b> ·  ' + (total > 0 ? N0.format(v / total * 100) : 0) + '%</span></div>' +
           '<div class="barra"><i style="width:' + (total > 0 ? Math.max(0, Math.min(100, v / total * 100)) : 0).toFixed(1) + '%"></i></div>';
       });
       h += '</div>';
@@ -1007,11 +1128,13 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     else {
       var ts = Object.keys(tipos).map(function (k) { var o = tipos[k]; o.ph = o.min > 0 ? o.v / (o.min / 60) : 0; return o; }).sort(function (a, b) { return b.n - a.n; });
       var mx = Math.max.apply(null, ts.map(function (o) { return o.ph; }));
+      h += '<div class="faixas">';
       ts.forEach(function (o) {
-        h += '<div class="faixa larga"><span>' + esc(o.nome) + '<small class="n">' + o.n + (o.n === 1 ? ' corrida' : ' corridas') + '</small></span>' +
-          '<div><div class="barra"><i style="width:' + (mx > 0 ? o.ph / mx * 100 : 0).toFixed(1) + '%"></i></div><small class="n">média de ' + BRL.format(o.v / o.n) + ' · ' + N0.format(o.min / o.n) + ' min cada</small></div>' +
-          '<b class="n">' + BRL0.format(o.ph) + '/h</b></div>';
+        h += '<div class="faixa"><div class="l1"><b>' + esc(o.nome) + '</b><span class="v n">' + BRL0.format(o.ph) + '<small>/h</small></span></div>' +
+          '<div class="barra"><i style="width:' + (mx > 0 ? o.ph / mx * 100 : 0).toFixed(1) + '%"></i></div>' +
+          '<small class="n">' + o.n + (o.n === 1 ? ' corrida' : ' corridas') + '<i class="pt"></i>média de ' + BRL.format(o.v / o.n) + '<i class="pt"></i>' + N0.format(o.min / o.n) + ' min cada</small></div>';
       });
+      h += '</div>';
       if (gorj.n) h += '<p>Gorjetas: <b class="n">' + gorj.n + '</b>, somando <b class="n g">' + BRL.format(gorj.v) + '</b>.</p>';
       h += '<p class="muted small">O valor por hora aqui conta só o tempo de cada corrida, do pedido até o fim, sem a espera entre elas. Promoções ficam de fora.</p>';
     }
@@ -1026,12 +1149,12 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (!nd) { $('#folga').innerHTML = h + '<p class="muted">Aparece depois dos primeiros dias lançados.</p>'; return; }
     var liq = taxa != null && taxa < 0.95 ? 1 - taxa : 1, geral = tot / nd * liq;
     var comDado = sem.filter(function (w) { return w.n; }), menor = comDado.length > 1 ? Math.min.apply(null, comDado.map(function (w) { return w.v / w.n; })) : -1;
-    h += '<p>Um dia parado deixa de trazer, em média, <b class="n">' + BRL0.format(geral) + '</b>' + (taxa != null ? ' (já sem a gasolina)' : '') + '.' +
-      (fd > 0 ? ' E o carro custa <b class="n">' + BRL.format(fd) + '</b> nesse dia do mesmo jeito.' : '') + '</p>';
+    h += '<div class="grande n"><b>' + BRL0.format(geral) + '</b><span>a menos por dia parado, em média' + (taxa != null ? ' (já sem a gasolina)' : '') + '</span></div>' +
+      (fd > 0 ? '<p>E o carro custa <b class="n">' + BRL.format(fd) + '</b> nesse dia do mesmo jeito.</p>' : '');
     sem.forEach(function (w, k) {
       if (!w.n) return;
       var m = w.n ? w.v / w.n : 0;
-      h += '<div class="item"><div class="q">' + SEM[k] + '<small class="n">' + (w.n ? 'você faz em média ' + BRL0.format(m) + ' (' + w.n + (w.n === 1 ? ' dia' : ' dias') + ')' + (m === menor ? ' · o mais barato para folgar' : '') : 'sem dados ainda; usei a média geral') + '</small></div>' +
+      h += '<div class="item"><div class="q">' + SEM[k] + '<small class="n">' + (w.n ? 'você faz em média ' + BRL0.format(m) + ' (' + w.n + (w.n === 1 ? ' dia' : ' dias') + ')' + (m === menor ? ' ·  o mais barato para folgar' : '') : 'sem dados ainda; usei a média geral') + '</small></div>' +
         '<span class="v n ' + (w.n ? 'c' : 'muted') + '">−' + BRL0.format(w.n ? m * liq : geral) + '</span></div>';
     });
     h += '<p class="muted small">O valor à direita é o que deixa de sobrar se você folgar naquele dia' + (taxa != null ? ', já descontada a gasolina que você não gastaria' : '') + '. ' +
@@ -1046,8 +1169,8 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     lista.forEach(function (x) { if (x.tipo === 'ganho' && x.valor > 0 && x.data.slice(0, 7) === pref) g[x.data] = (g[x.data] || 0) + x.valor; });
     Object.keys(g).forEach(function (k) { total += g[k]; if (g[k] > max) { max = g[k]; melhor = k; } });
     var rod = Object.keys(g).length, hj = iso(h0);
-    var h = '<div class="cab"><button type="button" class="seta" data-cal="-1" aria-label="Mês anterior">‹</button><h2>' + esc(maiuscula(MES.format(calMes))) + ' de ' + a + '</h2>' +
-      '<button type="button" class="seta" data-cal="1" aria-label="Mês seguinte"' + (calMes >= atual ? ' disabled' : '') + '>›</button></div><div class="cal">' +
+    var h = '<div class="cab"><button type="button" class="seta" data-cal="-1" aria-label="Mês anterior">' + IC_ESQ + '</button><h2>' + esc(maiuscula(MES.format(calMes))) + ' de ' + a + '</h2>' +
+      '<button type="button" class="seta" data-cal="1" aria-label="Mês seguinte"' + (calMes >= atual ? ' disabled' : '') + '>' + IC_DIR + '</button></div><div class="cal">' +
       SEMC.map(function (s) { return '<span>' + s + '</span>'; }).join('');
     for (var i = 0; i < desloc; i++) h += '<span></span>';
     for (var d = 1; d <= n; d++) {
@@ -1056,7 +1179,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     }
     h += '</div>';
     if (rod) h += '<p class="small"><b class="n">' + rod + '</b> ' + (rod === 1 ? 'dia rodado' : 'dias rodados') + ', média de <b class="n">' + BRL0.format(total / rod) + '</b> por dia. Melhor dia: ' + esc(DM.format(deIso(melhor))) + ', com <span class="n">' + BRL0.format(max) + '</span>.</p>';
-    h += '<p class="muted small">Quanto mais escuro, mais você ganhou no dia. Toque num dia para abrir.</p>';
+    h += '<p class="muted small">Quanto mais claro o azul, mais você ganhou no dia. Toque num dia para abrir.</p>';
     $('#calendario').innerHTML = h;
   }
   // Planejador: semana-modelo guardada na config como { diaDaSemana: [blocos de 2 horas] }, segunda = 0.
@@ -1129,7 +1252,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
     renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
-    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem · versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
+    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
 
@@ -1137,7 +1260,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function mostrar(html) { var p = $('#painel'); p.innerHTML = html; p.hidden = false; p.scrollTop = 0; $('#fundo-menu').hidden = false; }
   function escolher() {
     tipoForm = null;
-    mostrar('<h2 style="font-size:17px">O que você quer lançar?</h2><div class="escolha">' +
+    mostrar('<h2>O que você quer lançar?</h2><div class="escolha">' +
       '<button type="button" class="e-ganho" data-novo="ganho"><span>Ganhei na Uber</span><span>+</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasolina"><span>Gasolina</span><span>−</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasto"><span>Outro gasto</span><span>−</span></button>' +
@@ -1184,10 +1307,11 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   function abrirOferta() {
     tipoForm = null;
     var l = limites(itens());
-    if (!l) { mostrar('<h2 style="font-size:17px">Testar uma oferta</h2><p class="muted">Importe um relatório da Uber primeiro. É dele que sai o seu custo por minuto.</p><div class="acoes"><button type="button" data-cancelar="1">Fechar</button></div>'); return; }
-    mostrar('<h2 style="font-size:17px">Testar uma oferta</h2>' +
-      campo('o-valor', 'Valor da oferta (R$)', '', '') + campo('o-min', 'Minutos (buscar + viagem)', '', '') + campo('o-km', 'Km (buscar + viagem)' + (l.custoKm ? '' : ', opcional'), '', '') +
-      '<div id="o-res" aria-live="polite"></div><div class="acoes"><button type="button" data-cancelar="1">Fechar</button></div>');
+    if (!l) { mostrar('<h2>Testar uma oferta</h2><p class="muted">Importe um relatório da Uber primeiro. É dele que sai o seu custo por minuto.</p><div class="acoes"><button type="button" data-cancelar="1">Fechar</button></div>'); return; }
+    mostrar('<div class="cab"><h2>Testar uma oferta</h2><button type="button" class="ic" data-cancelar="1" aria-label="Fechar">' + IC_X + '</button></div>' +
+      '<div class="campos">' + campo('o-valor', 'Valor (R$)', '', '') + campo('o-min', 'Minutos', '', '') + campo('o-km', 'Km', '', '') + '</div>' +
+      '<p class="muted small">Minutos e km contam buscar o passageiro e a viagem.' + (l.custoKm ? '' : ' O km é opcional.') + '</p>' +
+      '<div id="o-res" aria-live="polite"></div>');
     ['o-valor', 'o-min', 'o-km'].forEach(function (id) { var el = $('#' + id); if (el) { el.setAttribute('inputmode', 'decimal'); el.removeAttribute('required'); } });
     var pv = $('#o-valor'); if (pv) pv.focus();
   }
@@ -1196,17 +1320,28 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var valor = num($('#o-valor').value, 'money'), min = num($('#o-min').value, 'dec'), km = num($('#o-km').value, 'dec');
     if (!(valor > 0) || !(min > 0)) { res.innerHTML = ''; return; }
     var j = julgar(l, valor, min, km), pm = j.pm, pk = j.pk, prejuizo = j.v === 'nao', bate = j.v === 'vale';
-    var h = '<p style="font-size:20px;margin:14px 0 6px"><b class="' + (prejuizo ? 'c' : 'g') + '">' + (prejuizo ? 'Não vale: fica abaixo do seu custo' : bate ? 'Vale: paga no ritmo da meta' : 'Cobre o custo, mas fica abaixo da meta') + '</b></p>';
+    var niv = prejuizo ? 0 : bate ? 2 : 1, NIV = ['Não vale', 'Cobre o custo', 'Vale'];
+    var h = '<div class="resultado"><div class="escala" role="img" aria-label="Nível ' + (niv + 1) + ' de 3: ' + NIV[niv] + '">' +
+      NIV.map(function (t, i) { return '<div' + (i === niv ? ' class="aqui"' : '') + '>' + t + '</div>'; }).join('') + '</div>' +
+      '<h3>' + (prejuizo ? 'Não vale,<span>fica abaixo do seu custo</span>' : bate ? 'Vale,<span>paga no ritmo da meta</span>' : 'Cobre o custo,<span>mas fica abaixo da meta</span>') + '</h3><div class="contas n">';
     if (j.gas != null) {
-      h += '<div class="grade n"><div><span>Gasolina do trajeto</span><b class="c">' + BRL.format(j.gas) + '</b></div>' +
-        '<div><span>Sobra</span><b class="' + (j.sobra < 0 ? 'c' : 'g') + '">' + reais(j.sobra) + '</b></div>' +
-        '<div><span>Sobra por minuto</span><b>' + reais(j.lm) + '</b><small class="muted" style="display:block">fixos ' + BRL.format(l.fixoMin) + (l.metaLiqMin ? ' · meta ' + BRL.format(l.metaLiqMin) : '') + '</small></div></div>' +
-        '<p class="muted small">Gasolina a ' + BRL.format(l.gasKm) + ' por km. O que sobra depois dela precisa pagar os custos fixos do tempo gasto; para valer, precisa chegar no ritmo da sua meta já sem a gasolina. O caminho de volta vazio não entra nesta conta.</p>';
+      h += '<div class="rl"><span>Gasolina do trajeto</span><b class="c">−' + BRL.format(j.gas) + '</b></div>' +
+        '<div class="rl"><span>Sobra</span><b class="' + (j.sobra < 0 ? 'c' : 'g') + '">' + (j.sobra > 0 ? '+' : '') + reais(j.sobra) + '</b></div>' +
+        '<div class="rl"><span>Sobra por minuto</span><b>' + reais(j.lm) + '</b></div>' + regua(j.lm, l.fixoMin, 'fixos', l.metaLiqMin, 'meta') + '</div>' +
+        '<details class="nota"><summary>Entenda a conta</summary><p class="muted small">Gasolina a ' + BRL.format(l.gasKm) + ' por km. O que sobra depois dela precisa pagar os custos fixos do tempo gasto; para valer, precisa chegar no ritmo da sua meta já sem a gasolina. O caminho de volta vazio não entra nesta conta.</p></details>';
     } else {
-      h += '<div class="grade n"><div><span>Por minuto</span><b>' + BRL.format(pm) + '</b><small class="muted" style="display:block">custo ' + BRL.format(l.custoMin) + (l.metaMin ? ' · meta ' + BRL.format(l.metaMin) : '') + '</small></div>' +
-        (pk != null ? '<div><span>Por km</span><b>' + BRL.format(pk) + '</b>' + (l.custoKm ? '<small class="muted" style="display:block">custo ' + BRL.format(l.custoKm) + (l.metaKm ? ' · meta ' + BRL.format(l.metaKm) : '') + '</small>' : '<small class="muted" style="display:block">informe o consumo do carro, em Desempenho, para descontar a gasolina</small>') + '</div>' : '') + '</div>';
+      h += '<div class="rl"><span>Por minuto</span><b>' + BRL.format(pm) + '</b></div>' + regua(pm, l.custoMin, 'custo', l.metaMin, 'meta') +
+        (pk != null ? '<div class="rl"><span>Por km</span><b>' + BRL.format(pk) + '</b></div>' + (l.custoKm ? regua(pk, l.custoKm, 'custo', l.metaKm, 'meta') : '<p class="muted small">informe o consumo do carro, em Desempenho, para descontar a gasolina</p>') : '') + '</div>';
     }
-    res.innerHTML = h;
+    res.innerHTML = h + '</div>';
+  }
+  // Régua da oferta: a barra é o valor da oferta; os dois riscos são os limites (custo ou fixos, e meta).
+  function regua(v, a, ra, b, rb) {
+    var max = Math.max(v, a || 0, b || 0) * 1.2; if (!(max > 0) || !(a > 0)) return '';
+    var pos = function (x) { return Math.max(0, Math.min(100, x / max * 100)); }, pa = pos(a), pb = b > 0 ? pos(b) : null, perto = pb != null && Math.abs(pb - pa) < 38;
+    var leg = function (p, t, baixo) { return '<span' + (p < 16 ? ' class="e"' : p > 84 ? ' class="d"' : '') + ' style="left:' + p.toFixed(1) + '%' + (baixo ? ';top:19px' : '') + '">' + t + '</span>'; };
+    return '<div class="regua" role="img" aria-label="' + BRL.format(v) + '; ' + ra + ' ' + BRL.format(a) + (pb != null ? '; ' + rb + ' ' + BRL.format(b) : '') + '"><i style="width:' + pos(v).toFixed(1) + '%"></i><u style="left:' + pa.toFixed(1) + '%"></u>' + (pb != null ? '<u style="left:' + pb.toFixed(1) + '%"></u>' : '') + '</div>' +
+      '<div class="regua-leg n' + (perto ? ' dupla' : '') + '" aria-hidden="true">' + leg(pa, ra + ' ' + BRL.format(a)) + (pb != null ? leg(pb, rb + ' ' + BRL.format(b), perto) : '') + '</div>';
   }
   function campo(id, rotulo, dica, valor) {
     return '<label for="' + id + '">' + rotulo + (dica ? ' <small>' + dica + '</small>' : '') +
@@ -1252,7 +1387,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     } else if (tipo === 'consumo') { t = 'Consumo do carro'; corpo = campo('f-valor', 'Quantos km o carro faz por litro', '(o que o painel marca, na cidade)', cfg().kmL ? br(Number(cfg().kmL)) : '');
     } else if (tipo === 'metames') { t = 'Meta do mês'; corpo = campo('f-valor', 'Quanto você quer que sobre no mês (R$)', '(depois de gasolina e custos fixos)', cfg().metaMes ? String(cfg().metaMes) : '');
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
-    mostrar('<h2 style="font-size:17px">' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
+    mostrar('<h2>' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
     $('#f-valor').focus({ preventScroll: true });
   }
@@ -1424,7 +1559,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDFJS_ANTIGO = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/', previa = null;
   async function importar(arq) {
     previa = null; var etapa = 'inicio', lido = null;
-    mostrar('<h2 style="font-size:17px">Lendo o relatório…</h2>');
+    mostrar('<h2>Lendo o relatório…</h2>');
     try {
       etapa = 'leitor';
       if (!window.pdfjsLib) {
@@ -1444,14 +1579,14 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       if (!r.dias.length) throw new Error('vazio');
       if (r.declarado == null || Math.abs(r.declarado - r.total) > 0.011) { lido = r; throw new Error('soma'); }
       previa = r;
-      var lista = itens(), h = '<h2 style="font-size:17px">Relatório da Uber</h2>', mantidos = 0;
+      var lista = itens(), h = '<h2>Relatório da Uber</h2>', mantidos = 0;
       r.dias.forEach(function (d) {
         var ja = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d.data) ja += x.valor; });
         // O último dia do relatório pode estar pela metade: se o app já tem mais do que ele, o valor do app fica.
         d.manter = d.data === r.ate && ja > d.valor + 0.5;
         if (d.manter) mantidos++;
         h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small>' + d.corridas + ' corridas' +
-          (d.manter ? ' · o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : ja > 0 ? ' · hoje no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor) + '</span></div>';
+          (d.manter ? ' ·  o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : ja > 0 ? ' ·  hoje no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor) + '</span></div>';
       });
       h += '<div class="item"><div class="q"><b>Total do relatório</b></div><span class="v n">' + BRL.format(r.total) + '</span></div>' +
         '<p class="muted small">' + (mantidos ? 'O último dia do relatório parece incompleto (ele foi gerado antes de você terminar de rodar), então o valor que você lançou nesse dia não muda. Importe de novo quando o dia fechar para trazer os horários das corridas. ' : '') + 'Nos outros dias, os ganhos já lançados serão trocados pelos do relatório. Gasolina e outros gastos não mudam.</p>' +
@@ -1466,7 +1601,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         : etapa === 'leitor' ? 'O leitor de PDF não carregou. Confira a internet e tente de novo.'
         : etapa === 'arquivo' ? 'O celular não entregou o arquivo. Escolha o PDF de novo, a partir de Arquivos.'
         : 'O arquivo não abriu como PDF. Confira se você escolheu o PDF do relatório, e não uma foto ou captura de tela.';
-      mostrar('<h2 style="font-size:17px">Não consegui ler esse arquivo</h2><p>' + msg + '</p>' +
+      mostrar('<h2>Não consegui ler esse arquivo</h2><p>' + msg + '</p>' +
         '<p class="muted small">Se continuar, mande esta linha para quem cuida do app: ' + esc(etapa + ' / ' + String(cod || e).slice(0, 120) + ' / ' + (arq && arq.name ? arq.name : '') + ' / ' + (arq && arq.type ? arq.type : 'sem tipo') + ' / ' + (arq ? arq.size : 0) + ' bytes') +
         '</p><div class="escolha"><button type="button" class="e-cancelar" data-cancelar="1"><span>Fechar</span></button></div>');
     }
@@ -1500,7 +1635,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     if (b.hidden) return;
     b.className = kmEstado.rodando ? 'on' : '';
     var km = (kmEstado.dias[iso(hoje())] || {}).km || 0;
-    b.innerHTML = kmEstado.rodando ? '<b>' + N1.format(km) + ' km</b>Parar' : (km >= 0.1 ? '<b>' + N1.format(km) + ' km</b>' : '') + 'Começar a rodar';
+    b.innerHTML = '<span class="km n">' + N1.format(km) + ' km' + (kmEstado.rodando || km < 100 ? '<small>hoje</small>' : '') + '</span>' +
+      (kmEstado.rodando ? '<span class="acao"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/></svg>Parar</span>'
+        : '<span class="acao"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z"/></svg>Começar a rodar</span>');
     b.dataset.rodar = kmEstado.rodando ? 'parar' : 'comecar';
   }
   async function guardarKm() {
@@ -1611,9 +1748,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     salvar('l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg).then(function () {
       if (print) { render(); return; }   // corrida lida do print: entra calada, sem tirar você da tela
       diaSel = reg.data; semana = segundaDe(deIso(reg.data)); irPara('inicio'); render();
-      mostrar('<h2 style="font-size:17px">Lançado</h2><p>' + nomes[l.tipo] + ' de ' + BRL.format(reg.valor) + (reg.litros ? ', ' + N1.format(reg.litros) + ' litros' : '') + ', hoje.</p><p class="muted small">Toque no lançamento para corrigir ou apagar.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
+      mostrar('<h2>Lançado</h2><p>' + nomes[l.tipo] + ' de ' + BRL.format(reg.valor) + (reg.litros ? ', ' + N1.format(reg.litros) + ' litros' : '') + ', hoje.</p><p class="muted small">Toque no lançamento para corrigir ou apagar.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
     }).catch(function () {
-      mostrar('<h2 style="font-size:17px">Não salvou</h2><p>Confira a internet e lance de novo.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
+      mostrar('<h2>Não salvou</h2><p>Confira a internet e lance de novo.</p><div class="acoes"><button type="button" data-cancelar="1">Ok</button></div>');
     });
     return true;
   };
@@ -1738,7 +1875,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '30';
+  var VERSAO = '31';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

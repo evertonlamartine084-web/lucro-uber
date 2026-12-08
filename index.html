@@ -957,6 +957,20 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
           '<p class="muted small">Distância em linha reta, aumentada em 35% para aproximar o caminho pela rua. A corrida no caminho é uma estimativa pelo seu ganho médio por km em corrida; o destino da Uber pode demorar a achar passageiro.</p></div>';
       }
     }
+    if (NATIVO && apoio().length) {
+      var pts = apoio().map(function (n) { var c = apoioOnde[n]; return { n: n, c: c, km: c && aqui ? distKm(aqui, c) * RUA : null }; });
+      var faltam = pts.filter(function (x) { return !x.c; }).map(function (x) { return x.n; });
+      if (faltam.length && !apoioPedido) { apoioPedido = true; nativo('lugares|' + faltam.join(';')); }
+      var achados = pts.filter(function (x) { return x.c; });
+      if (aqui) achados.sort(function (a, b) { return a.km - b.km; });
+      h += '<div class="bloco"><h3>Pontos de apoio</h3>' + (achados.length ? '<p>' + (aqui ? 'Os mais perto de você agora, para parar e esperar quando estiver fraco.' : 'Lugares para parar e esperar quando estiver fraco.') + '</p>' +
+        achados.slice(0, 4).map(function (x) {
+          return '<div class="rl"><span>' + esc(nomePonto(x.n)) + (x.km != null ? ' <small class="n">' + N1.format(x.km) + ' km</small>' : '') + '</span>' +
+            '<a class="link" href="https://maps.apple.com/?daddr=' + x.c[0] + ',' + x.c[1] + '&dirflg=d">Ir</a></div>';
+        }).join('') : '<p class="muted">Procurando os lugares no mapa…</p>') +
+        '<p class="muted small">Lista sua, de lugares com movimento e onde dá para parar com segurança. A distância é em linha reta, aumentada em 35%. "Ir" abre o caminho no Mapas.</p>' +
+        '<div><button type="button" class="link" data-novo="apoio">Mudar os pontos de apoio</button></div></div>';
+    }
     if (NATIVO) {
       var vt = voltar(), ligado = vt.dia === iso(hoje());
       h += '<div class="bloco"><h3>Leitor de ofertas</h3><p>Lê cada oferta da Uber e avisa na hora se vale. Abre sozinho quando você toca em Começar a rodar.</p>' +
@@ -975,6 +989,17 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Pontos de volta: endereços escritos por você; o leitor de tela mede a distância do destino da oferta até eles.
   function voltar() { var v = cfg().voltar; v = v && Array.isArray(v.p) ? v : { p: [], km: 4 }; if (!(v.km > 0)) v.km = 4; return v; }
+  // Pontos de apoio: nomes escritos por você; o iPhone acha cada um no mapa uma vez e a página guarda.
+  var apoioOnde = {}, apoioPedido = false;
+  try { apoioOnde = JSON.parse(localStorage.getItem('lu-apoio') || '{}') || {}; } catch (e) { apoioOnde = {}; }
+  function apoio() { var a = cfg().apoio; return Array.isArray(a) ? a : []; }
+  window.kmLugares = function (achados) {
+    var mudou = false;
+    Object.keys(achados || {}).forEach(function (k) { var c = achados[k]; if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1])) { apoioOnde[k] = [Number(c[0]), Number(c[1])]; mudou = true; } });
+    if (!mudou) return;
+    try { localStorage.setItem('lu-apoio', JSON.stringify(apoioOnde)); } catch (e) { }
+    renderAgora(itens());
+  };
   function nomePonto(t) { return String(t).split(',')[0].trim().slice(0, 32); }
   function alternarVoltar(qual) {
     var v = JSON.parse(JSON.stringify(voltar()));
@@ -1426,6 +1451,8 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes" checked><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"><span>por ano</span></label></div></div>';
     } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
+    } else if (tipo === 'apoio') { t = 'Pontos de apoio';
+      corpo = '<label for="f-pontos">Lugares para esperar <small>(um por linha, com a cidade)</small><textarea id="f-pontos" rows="8" autocomplete="off">' + esc(apoio().join('\n')) + '</textarea></label>';
     } else if (tipo === 'voltar') { t = 'Pontos de volta';
       corpo = '<label for="f-pontos">Endereços para onde você volta <small>(um por linha, com bairro e cidade)</small><textarea id="f-pontos" rows="4" autocomplete="off">' + esc(voltar().p.join('\n')) + '</textarea></label>' +
         campo('f-valor', 'Até quantos km de casa é bom', '(de 1 a 20)', String(voltar().km));
@@ -1438,7 +1465,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     } else { t = 'Meta do dia'; corpo = campo('f-valor', 'Quanto você quer ganhar por dia (R$)', '(valor bruto, antes dos gastos)', meta() ? String(meta()) : ''); }
     mostrar('<h2>' + t + '</h2><form id="form" novalidate>' + corpo + '<p class="erro" id="f-erro" role="alert"></p>' +
       '<div class="acoes"><button type="submit" class="ok" id="f-ok">Salvar</button><button type="button" data-cancelar="1">Cancelar</button></div></form>');
-    $('#f-valor').focus({ preventScroll: true });
+    var foco = $('#f-valor') || $('#f-pontos'); if (foco) foco.focus({ preventScroll: true });
   }
   function fechar() { var p = $('#painel'); p.hidden = true; p.innerHTML = ''; tipoForm = null; editId = null; $('#fundo-menu').hidden = true; }
 
@@ -1449,6 +1476,12 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     var erro = $('#f-erro'), ok = $('#f-ok'), valor = num(v('f-valor'), 'money'), data = v('f-data');
     var falha = function (m) { erro.textContent = m; };
     erro.textContent = '';
+    if (tipoForm === 'apoio') {
+      var lst = v('f-pontos').split(/[;\n]/).map(function (x) { return x.trim().slice(0, 70); }).filter(function (x) { return x.length >= 4; }).slice(0, 15);
+      apoioPedido = false;
+      try { await salvar('config', Object.assign(cfg(), { tipo: 'config', apoio: lst })); fechar(); render(); } catch (e2) { falha('Não salvou. Confira a internet e tente de novo.'); }
+      return;
+    }
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
     var id = 'l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), reg;
     if (tipoForm === 'voltar') {
@@ -1946,7 +1979,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '40';
+  var VERSAO = '41';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

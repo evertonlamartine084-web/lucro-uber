@@ -427,6 +427,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="minimo" aria-label="Seu mínimo"></section>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
+      <section class="card" id="corridas-dia" aria-label="Corridas do dia por ganho por hora" hidden></section>
       <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
       <section class="card" id="vazio" aria-label="Km sem corrida"></section>
       <section class="card" id="mapa" aria-label="Onde rende"></section>
@@ -833,6 +834,40 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Ofertas avaliadas pelo print: quantas você aceitou e recusou, e se a decisão bateu com a conta.
   // Sem resposta marcada, vale o relatório do dia: corrida que começou até 3 minutos da oferta conta como aceita.
+  // Corridas do último dia com relatório, da que mais rendeu por hora para a que menos (do pedido ao fim, incluindo a busca).
+  function renderCorridasDia(lista) {
+    var el = $('#corridas-dia'), vd = viagensPorDia(lista), dias = Object.keys(vd).sort(), dia = dias[dias.length - 1];
+    var vs = dia ? vd[dia].filter(function (v) { return v[1] > v[0]; }).map(function (v) { return { ini: v[0], min: v[1] - v[0], valor: v[2], tipo: v[3] || '', ph: v[2] / ((v[1] - v[0]) / 60) }; }) : [];
+    if (vs.length < 3) { el.hidden = true; return; }
+    vs.sort(function (a, b) { return b.ph - a.ph; });
+    var d = deIso(dia), h = '<h3>Corridas de ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ', por ganho por hora</h3>' +
+      '<p>A que mais rendeu: <b class="n">' + BRL.format(vs[0].valor) + '</b> em ' + vs[0].min + ' min. A que menos: <b class="n">' + BRL.format(vs[vs.length - 1].valor) + '</b> em ' + vs[vs.length - 1].min + ' min.</p>';
+    vs.forEach(function (v) {
+      h += '<div class="rl"><span class="n">' + BRL.format(v.valor) + ' <small>em ' + v.min + ' min, às ' + hm(((v.ini % 1440) + 1440) % 1440) + (v.tipo ? ', ' + esc(v.tipo) : '') + '</small></span><b class="n">' + BRL0.format(v.ph) + '<small>/h</small></b></div>';
+    });
+    h += '<p class="muted small">Valor da corrida dividido pelo tempo do pedido até o fim, que inclui ir buscar o passageiro. Corrida barata e rápida pode render mais por hora que uma cara e demorada. Não desconta gasolina.</p>';
+    el.hidden = false; el.innerHTML = h;
+  }
+  // Suas corridas que saíram de perto de cada ponto de apoio (até 1 km), em todos os dias com trajeto e relatório.
+  function apoioDados(lista) {
+    var vd = viagensPorDia(lista), r = {}, nomes = apoio().filter(function (n) { return apoioOnde[n]; });
+    if (!nomes.length) return r;
+    docs.forEach(function (d) {
+      if (d.tipo !== 'km' || !Array.isArray(d.t) || !d.t.length || !vd[d.data]) return;
+      var t = d.t.slice().sort(function (a, b) { return a[0] - b[0]; });
+      vd[d.data].forEach(function (v) {
+        if (v[1] <= v[0]) return;
+        var p = null; for (var i = 0; i < t.length && t[i][0] <= v[0]; i++) p = t[i];
+        if (!p || v[0] - p[0] > 20) return;
+        nomes.forEach(function (n) {
+          if (distKm([p[2], p[3]], apoioOnde[n]) > 1) return;
+          var o = r[n] || (r[n] = { n: 0, valor: 0, min: 0, b: {} }), k = bloco2h(v[0]);
+          o.n++; o.valor += v[2]; o.min += v[1] - v[0]; o.b[k] = (o.b[k] || 0) + 1;
+        });
+      });
+    });
+    return r;
+  }
   function renderOfertas(lista) {
     var el = $('#ofertas'), of = docs.filter(function (d) { return d.tipo === 'oferta'; });
     if (!of.length) { el.hidden = true; return; }
@@ -961,14 +996,16 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
       var pts = apoio().map(function (n) { var c = apoioOnde[n]; return { n: n, c: c, km: c && aqui ? distKm(aqui, c) * RUA : null }; });
       var faltam = pts.filter(function (x) { return !x.c; }).map(function (x) { return x.n; });
       if (faltam.length && !apoioPedido) { apoioPedido = true; nativo('lugares|' + faltam.join(';')); }
-      var achados = pts.filter(function (x) { return x.c; });
+      var achados = pts.filter(function (x) { return x.c; }), dadosAp = apoioDados(lista);
       if (aqui) achados.sort(function (a, b) { return a.km - b.km; });
       h += '<div class="bloco"><h3>Pontos de apoio</h3>' + (achados.length ? '<p>' + (aqui ? 'Os mais perto de você agora, para parar e esperar quando estiver fraco.' : 'Lugares para parar e esperar quando estiver fraco.') + '</p>' +
         achados.slice(0, 4).map(function (x) {
-          return '<div class="rl"><span>' + esc(nomePonto(x.n)) + (x.km != null ? ' <small class="n">' + N1.format(x.km) + ' km</small>' : '') + '</span>' +
+          var da = dadosAp[x.n], melhor = da ? Object.keys(da.b).sort(function (a, b) { return da.b[b] - da.b[a]; })[0] : null;
+          return '<div class="rl"><span>' + esc(nomePonto(x.n)) + (x.km != null ? ' <small class="n">' + N1.format(x.km) + ' km</small>' : '') +
+            (da ? '<small class="n" style="display:block">' + da.n + (da.n === 1 ? ' corrida sua saiu' : ' corridas suas saíram') + ' daqui, ' + BRL0.format(da.valor / (da.min / 60)) + '/h' + (da.n >= 3 ? ', mais entre ' + melhor * 2 + 'h e ' + (melhor * 2 + 2) + 'h' : '') + '</small>' : '') + '</span>' +
             '<a class="link" href="https://maps.apple.com/?daddr=' + x.c[0] + ',' + x.c[1] + '&dirflg=d">Ir</a></div>';
         }).join('') : '<p class="muted">Procurando os lugares no mapa…</p>') +
-        '<p class="muted small">Lista sua, de lugares com movimento e onde dá para parar com segurança. A distância é em linha reta, aumentada em 35%. "Ir" abre o caminho no Mapas.</p>' +
+        '<p class="muted small">Lista sua, de lugares com movimento e onde dá para parar com segurança. A distância é em linha reta, aumentada em 35%. "Ir" abre o caminho no Mapas. Embaixo de cada lugar aparecem as suas corridas que começaram a até 1 km dele, nos dias com trajeto e relatório; sem essa linha, ainda não há corrida sua por ali.</p>' +
         '<div><button type="button" class="link" data-novo="apoio">Mudar os pontos de apoio</button></div></div>';
     }
     if (NATIVO) {
@@ -1318,7 +1355,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
     renderConta(); arrumar();
   }
@@ -1868,6 +1905,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     // Com um destino escolhido para hoje, só ele conta. Sem escolha, o leitor só comenta quando a corrida termina perto de qualquer um.
     var vOn = vt.dia === dia && vt.p.length > 0;
     if (vt.p.length || Array.isArray(cs)) { p.voltar = { p: vOn ? [vt.p[vt.alvo] || vt.p[0]] : vt.p, km: vt.km, on: vOn }; if (!vOn && Array.isArray(cs) && cs.length === 2) p.voltar.c = cs; }
+    if (fixoDia > 0) p.fixoDia = Math.round(fixoDia * 100) / 100;
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
   }
@@ -1979,7 +2017,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '41';
+  var VERSAO = '42';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

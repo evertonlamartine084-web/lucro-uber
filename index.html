@@ -838,17 +838,19 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     if (!of.length) { el.hidden = true; return; }
     var vd = viagensPorDia(lista), rel = {};
     docs.forEach(function (d) { if (d.tipo === 'ganho' && d.origem === 'relatorio') rel[String(d.data).slice(0, 10)] = 1; });
-    var ac = 0, re = 0, sem = 0, ruins = 0, ruinsV = 0, boas = 0;
+    var ac = 0, re = 0, sem = 0, ruins = 0, ruinsV = 0, boas = 0, acV = 0, acK = 0, reV = 0, reK = 0;
     of.forEach(function (o) {
-      var a = o.aceita != null ? !!o.aceita : rel[o.data] ? (vd[o.data] || []).some(function (v) { return Math.abs(v[0] - o.hora) <= 3; }) : null;
+      var a = o.aceita != null ? !!o.aceita : rel[o.data] ? (vd[o.data] || []).some(function (v) { return Math.abs(v[0] - o.hora) <= 3 || (Math.abs(v[2] - o.valor) < 0.06 && Math.abs(v[0] - o.hora) <= 20); }) : null;
       if (a == null) { sem++; return; }
       if (a) { ac++; if (o.veredito === 'nao') { ruins++; ruinsV += o.valor; } } else { re++; if (o.veredito === 'vale') boas++; }
+      if (o.km > 0) { if (a) { acV += o.valor; acK += o.km; } else { reV += o.valor; reK += o.km; } }
     });
-    var h = '<h3>Ofertas avaliadas</h3><div class="conta-par n"><div><b>' + ac + '</b><span>' + (ac === 1 ? 'aceita' : 'aceitas') + '</span></div><div><b>' + re + '</b><span>' + (re === 1 ? 'recusada' : 'recusadas') + '</span></div>' + (sem ? '<div><b>' + sem + '</b><span>sem resposta</span></div>' : '') + '</div>';
+    var h = '<h3>Ofertas que passaram</h3><div class="conta-par n"><div><b>' + ac + '</b><span>' + (ac === 1 ? 'aceita' : 'aceitas') + '</span></div><div><b>' + re + '</b><span>' + (re === 1 ? 'recusada' : 'recusadas') + '</span></div>' + (sem ? '<div><b>' + sem + '</b><span>sem resposta</span></div>' : '') + '</div>';
+    if (acK > 0 && reK > 0) h += '<p>As que você pegou pagavam em média <b class="n">' + BRL.format(acV / acK) + ' por km</b>; as que deixou passar, <b class="n">' + BRL.format(reV / reK) + ' por km</b>.</p>';
     if (ruins) h += '<p>Você aceitou <b>' + ruins + '</b> que ' + (ruins === 1 ? 'ficava' : 'ficavam') + ' abaixo do seu custo (' + BRL.format(ruinsV) + ' no total).</p>';
     if (boas) h += '<p>Você recusou <b>' + boas + '</b> que ' + (boas === 1 ? 'pagava' : 'pagavam') + ' no ritmo da meta.</p>';
     if (!ruins && !boas && ac + re > 0) h += '<p>Suas decisões bateram com a conta: nenhuma aceita abaixo do custo, nenhuma boa recusada.</p>';
-    h += '<p class="muted small">Para marcar na hora, segure o dedo no aviso da oferta e toque em Aceitei ou Recusei; isso é só o registro do app, nada acontece na Uber. Sem marcar, o app descobre quando o relatório do dia é importado: se uma corrida começou até 3 minutos depois ou antes da oferta, ela conta como aceita.</p>';
+    h += '<p class="muted small">Com o leitor de tela ligado, toda oferta que aparece fica guardada aqui. O app descobre quais você pegou quando o relatório do dia é importado: se uma corrida começou logo depois da oferta, ou tem o mesmo valor, ela conta como aceita. Os km incluem o trecho até o passageiro.</p>';
     el.hidden = false; el.innerHTML = h;
   }
   function renderMinimo(lista) {
@@ -957,6 +959,9 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     }
     if (NATIVO) {
       var vt = voltar(), ligado = vt.dia === iso(hoje());
+      h += '<div class="bloco"><h3>Leitor de ofertas</h3><p>Lê cada oferta da Uber e avisa na hora se vale. Abre sozinho quando você toca em Começar a rodar.</p>' +
+        '<div><button type="button" class="link contorno largo" data-rodar="olho">Ligar ou desligar o leitor</button></div>' +
+        '<p class="muted small">O iPhone pede a sua confirmação: na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho.</p></div>';
       h += '<div class="bloco"><h3>Voltando para casa</h3>' +
         (vt.p.length || casa ? '<p>' + (ligado ? '<b>Ligado.</b> O aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de casa.' : 'Ligue na hora de ir embora: o aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de casa.') + '</p>' +
           '<div><button type="button" class="link contorno largo" data-voltar="1" aria-pressed="' + ligado + '">' + (ligado ? 'Desligar' : 'Estou voltando para casa') + '</button></div>'
@@ -1936,7 +1941,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '38';
+  var VERSAO = '39';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

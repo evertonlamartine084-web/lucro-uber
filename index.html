@@ -855,7 +855,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     el.hidden = false;
     if (dias.indexOf(mapaDia) < 0) mapaDia = dias[0] || null;
     if (!$('#mapa-area')) el.innerHTML = '<h3>Mapa</h3><div id="mapa-dias"></div><button type="button" class="link" data-mapa="1">Abrir o mapa</button><div id="mapa-area" hidden></div>' +
-      '<p class="muted small">Linha escura: por onde você passou no dia escolhido, com um ponto por minuto (por isso ela corta as curvas). Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
+      '<p class="muted small">Linha escura: por onde você passou no dia escolhido. Nos dias gravados antes de 08/12, ela tem um ponto por minuto e corta as curvas. Círculo azul: onde as corridas começaram; quanto maior, mais elas pagaram. Círculo laranja vazado: onde você ficou esperando. Toque num círculo para ver os números. Cada círculo junta uma área de cerca de 1 km.</p>';
     $('#mapa-dias').innerHTML = dias.length ? '<label for="mapa-dia" style="display:flex;gap:8px;align-items:center;margin:0 0 8px">Trajeto do dia <select id="mapa-dia">' +
       dias.slice(0, 30).map(function (d) { return '<option value="' + d + '"' + (d === mapaDia ? ' selected' : '') + '>' + d.slice(8) + '/' + d.slice(5, 7) + '</option>'; }).join('') + '</select></label>' : '';
     if (mapaL) desenharMapa(ls);
@@ -888,6 +888,9 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     var dk = docs.filter(function (d) { return d.id === 'km-' + mapaDia; })[0];
     if (dk && Array.isArray(dk.t) && dk.t.length >= 2) {
       var t = dk.t.slice().sort(function (a, b) { return a[0] - b[0]; }), linha = t.map(function (p) { return [p[2], p[3]]; });
+      // Com o desenho fino do caminho (um ponto a cada 35 m), a linha acompanha as ruas; sem ele, liga os pontos de minuto em minuto.
+      var fino = rotas[mapaDia];
+      if (fino) { linha = []; for (var q = 0; q + 1 < fino.length; q += 2) linha.push([fino[q], fino[q + 1]]); } else buscarRota(mapaDia);
       var rel = function (m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       L.polyline(linha, { color: '#10233F', weight: 4, opacity: .85 }).addTo(mapaL.camada);
       L.circleMarker(linha[0], { radius: 6, color: '#10233F', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(mapaL.camada).bindPopup('Começo, ' + rel(t[0][0]));
@@ -1519,6 +1522,35 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
     kmGravando = false;
     if (!kmEstado.rodando) nativo('trilha');
   }
+  // Desenho do caminho (um ponto a cada 35 m), vindo do app: fica num documento à parte por dia, rota-AAAA-MM-DD, fora da lista carregada na abertura.
+  var rotas = {}, rotaBusca = {};
+  window.kmRota = async function (rs) {
+    if (!usuario || !sb || !rs) return;
+    var enviadas = {}; try { enviadas = JSON.parse(localStorage.getItem('lu-rotas') || '{}') || {}; } catch (e) { }
+    var dias = Object.keys(rs);
+    for (var i = 0; i < dias.length; i++) {
+      var d = dias[i], p = rs[d];
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || !Array.isArray(p) || p.length < 4 || p.length > 40000) continue;
+      rotas[d] = p;
+      if (enviadas[d] === p.length) continue;
+      try {
+        var r = await sb.from('lancamentos').upsert({ user_id: usuario.id, id: 'rota-' + d, dados: { tipo: 'rota', data: d, p: p }, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,id' });
+        if (!r.error) enviadas[d] = p.length;
+      } catch (e) { }
+    }
+    Object.keys(enviadas).sort().slice(0, -15).forEach(function (k) { delete enviadas[k]; });
+    try { localStorage.setItem('lu-rotas', JSON.stringify(enviadas)); } catch (e) { }
+    if (mapaL) desenharMapa(lugares(itens()));
+  };
+  // Busca o caminho de um dia na conta, uma vez, e redesenha o mapa quando chegar.
+  function buscarRota(dia) {
+    if (!sb || !dia || rotas[dia] || rotaBusca[dia]) return;
+    rotaBusca[dia] = 1;
+    sb.from('lancamentos').select('dados').eq('id', 'rota-' + dia).maybeSingle().then(function (r) {
+      var p = r && r.data && r.data.dados && r.data.dados.p;
+      if (Array.isArray(p) && p.length >= 4) { rotas[dia] = p; if (mapaL && mapaDia === dia) desenharMapa(lugares(itens())); }
+    }, function () { });
+  }
   window.kmTrilha = async function (tr) {
     if (!usuario) return;
     try {
@@ -1531,6 +1563,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
       }
       if (mudou) render();
     } catch (e) { }
+    nativo('rota');
   };
   // PDF que chegou pelo "Compartilhar" do iPhone: o app nativo entrega o arquivo e a importação segue a de sempre.
   window.kmArquivo = function (b64, nome) {
@@ -1678,7 +1711,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
         if (!up.error) localStorage.removeItem(LOCAL_KEY);
       }
     } catch (e) {}
-    var r = await sb.from('lancamentos').select('id,dados');
+    var r = await sb.from('lancamentos').select('id,dados').not('id', 'like', 'rota-%');   // o desenho do caminho é grande: só é buscado quando o mapa abre
     if (r.error) { modo = 'erro'; render(); return; }
     docs = r.data.map(function (l) { return Object.assign({}, l.dados, { id: l.id }); });
     modo = 'nuvem'; render();
@@ -1705,7 +1738,7 @@ input[type="text"], input[type="date"], input[type="email"], input[type="passwor
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '29';
+  var VERSAO = '30';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

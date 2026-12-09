@@ -568,7 +568,8 @@ label textarea { font-weight: 500; }
 .zonas { display: flex; gap: 8px; padding: 2px 0 12px; }
 .zonas button { flex: 1; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 15px; font-weight: 500; }
 .zonas button[aria-pressed="true"] { background: #fff; color: var(--tinta); font-weight: 600; }
-.zonas button:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
+.hora-casa { flex: none; min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 17px; font-weight: 600; color-scheme: dark; }
+.hora-casa:focus-visible, .zonas button:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -1175,6 +1176,7 @@ label textarea { font-weight: 500; }
           : '<button type="button" class="sw" role="switch" aria-checked="' + !!olho + '" aria-label="Leitor de ofertas" data-rodar="olho"></button>') + '</div>' +
         '<div class="rl chave"><span><b>Volta para casa</b><small>' + (!vt.p.length ? 'Informe para onde você costuma voltar.' : ligado ? 'Ligada: ' + esc(nomePonto(vt.p[vt.alvo] || vt.p[0])) + '. Marca com 🏠 as corridas que terminam a até ' + vt.km + ' km de lá.' : 'Marca com 🏠 as corridas que terminam perto.') + '</small></span>' +
         (!vt.p.length ? '<button type="button" class="link" data-novo="voltar">Informar</button>' : '<button type="button" class="sw" role="switch" aria-checked="' + ligado + '" aria-label="Volta para casa" data-voltar="' + (ligado ? 'off' : vt.p.length === 1 ? '0' : 'qual') + '"></button>') + '</div>' +
+        linhaHoraCasa(aqui, vt, ligado, casa) +
         linhaZonas() +
         (longe ? '<p class="muted">' + longe + '</p>' : '') +
         '<p class="muted small">Leitor: o iPhone pede a sua confirmação; na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho. Ele também abre quando você toca em Começar a rodar.</p>' +
@@ -1265,6 +1267,36 @@ label textarea { font-weight: 500; }
     docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
     render(); salvar('config', reg).catch(function () {});
   }
+  // Hora de chegar em casa: vale só para hoje. O leitor diz em cada oferta se ainda dá tempo.
+  function horaCasa() { var h = cfg().horaCasa; return h && h.dia === iso(hoje()) && /^\d\d:\d\d$/.test(h.h) ? h.h : ''; }
+  function minDoDia(t) { var p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+  function linhaHoraCasa(aqui, vt, ligado, casa) {
+    if (!vt.p.length && !Array.isArray(casa)) return '';
+    var h = horaCasa(), frase = 'Marque a hora e o leitor diz, em cada oferta, se dá tempo de chegar.';
+    if (h) {
+      // Casa de referência: a escolhida na Volta para casa; sem escolha, a mais perto de onde você está.
+      var cands = (ligado ? [vt.p[vt.alvo] || vt.p[0]] : vt.p).filter(function (n) { return apoioOnde[n]; }).map(function (n) { return { n: nomePonto(n), c: apoioOnde[n] }; });
+      if (!ligado && Array.isArray(casa)) cands.push({ n: 'casa marcada', c: casa });
+      var perto = null;
+      if (aqui) cands.forEach(function (x) { var k = distKm(aqui, x.c) * RUA; if (!perto || k < perto.km) perto = { n: x.n, km: k }; });
+      var km = perto ? perto.km : null;
+      frase = 'O leitor avisa a corrida que faz você chegar depois das ' + h + '.';
+      if (km != null) {
+        var vai = Math.round(km / 0.45) + 5, agora = new Date(), resta = minDoDia(h) - (agora.getHours() * 60 + agora.getMinutes());
+        if (resta < -720) resta += 1440; if (resta > 720) resta -= 1440;
+        var sai = minDoDia(h) - vai; sai = ((sai % 1440) + 1440) % 1440;
+        frase = 'Daqui até ' + (cands.length > 1 ? esc(perto.n) : 'casa') + ': cerca de ' + vai + ' min. ' + (resta - vai >= 0 ? 'Para chegar às ' + h + ', saia até ' + String(Math.floor(sai / 60)).padStart(2, '0') + ':' + String(sai % 60).padStart(2, '0') + '.' : 'Saindo agora, você já chega depois das ' + h + '.');
+      }
+    }
+    return '<div class="rl chave"><span><b>Chegar em casa até</b><small>' + frase + '</small></span>' +
+      '<input type="time" class="hora-casa" id="hora-casa" aria-label="Chegar em casa até" value="' + h + '"></div>';
+  }
+  function mudarHoraCasa(v) {
+    var reg = Object.assign(cfg(), { tipo: 'config', horaCasa: v ? { h: v, dia: iso(hoje()) } : null });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () {});
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'hora-casa') mudarHoraCasa(e.target.value); });
   function marcarCasa() {
     var aqui = kmEstado && kmEstado.aqui; if (!aqui) return;
     var reg = Object.assign(cfg(), { tipo: 'config', casa: [Math.round(aqui[0] * 1000) / 1000, Math.round(aqui[1] * 1000) / 1000] });
@@ -2150,6 +2182,7 @@ label textarea { font-weight: 500; }
     if (vt.p.length || Array.isArray(cs)) { p.voltar = { p: vOn ? [vt.p[vt.alvo] || vt.p[0]] : vt.p, km: vt.km, on: vOn }; if (!vOn && Array.isArray(cs) && cs.length === 2) p.voltar.c = cs; }
     if (fixoDia > 0) p.fixoDia = Math.round(fixoDia * 100) / 100;
     if (zonas().length) p.zonas = zonas();
+    if (horaCasa()) p.horaCasa = minDoDia(horaCasa());
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
     // Todos os pontos de volta, para o app parar de contar sozinho quando o carro fica parado em casa.
@@ -2324,7 +2357,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '54';
+  var VERSAO = '55';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

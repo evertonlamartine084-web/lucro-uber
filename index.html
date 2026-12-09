@@ -986,6 +986,7 @@ label.rot, .chips label { box-shadow: none; }
   // Ofertas avaliadas pelo print: quantas você aceitou e recusou, e se a decisão bateu com a conta.
   // Sem resposta marcada, vale o relatório do dia: corrida que começou até 3 minutos da oferta conta como aceita.
   // Corridas do último dia com relatório, da que mais rendeu por hora para a que menos (do pedido ao fim, incluindo a busca).
+  var corrTodas = false;
   function renderCorridasDia(lista) {
     var el = $('#corridas-dia'), vd = viagensPorDia(lista), dias = Object.keys(vd).sort(), dia = dias[dias.length - 1];
     var vs = dia ? vd[dia].filter(function (v) { return v[1] > v[0]; }).map(function (v) { return { ini: v[0], min: v[1] - v[0], valor: v[2], tipo: v[3] || '', ph: v[2] / ((v[1] - v[0]) / 60) }; }) : [];
@@ -993,9 +994,11 @@ label.rot, .chips label { box-shadow: none; }
     vs.sort(function (a, b) { return b.ph - a.ph; });
     var d = deIso(dia), h = '<h3>Corridas de ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ', por ganho por hora</h3>' +
       '<p>A que mais rendeu: <b class="n">' + BRL.format(vs[0].valor) + '</b> em ' + vs[0].min + ' min. A que menos: <b class="n">' + BRL.format(vs[vs.length - 1].valor) + '</b> em ' + vs[vs.length - 1].min + ' min.</p>';
-    vs.forEach(function (v) {
+    var CURTO = 5, mostra = corrTodas ? vs : vs.slice(0, CURTO);
+    mostra.forEach(function (v) {
       h += '<div class="rl"><span class="n">' + BRL.format(v.valor) + ' <small>em ' + v.min + ' min, às ' + hm(((v.ini % 1440) + 1440) % 1440) + (v.tipo ? ', ' + esc(v.tipo) : '') + '</small></span><b class="n">' + BRL0.format(v.ph) + '<small>/h</small></b></div>';
     });
+    if (vs.length > CURTO) h += '<div><button type="button" class="link largo" data-corridas="1" aria-expanded="' + corrTodas + '">' + (corrTodas ? 'Ver menos' : 'Ver mais ' + (vs.length - CURTO) + (vs.length - CURTO === 1 ? ' corrida' : ' corridas')) + '</button></div>';
     h += '<p class="muted small">Valor da corrida dividido pelo tempo do pedido até o fim, que inclui ir buscar o passageiro. Corrida barata e rápida pode render mais por hora que uma cara e demorada. Não desconta gasolina.</p>';
     el.hidden = false; el.innerHTML = h;
   }
@@ -2252,7 +2255,7 @@ label.rot, .chips label { box-shadow: none; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '49';
+  var VERSAO = '50';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2306,6 +2309,7 @@ label.rot, .chips label { box-shadow: none; }
     var b = e.target.closest('button'); if (!b) return;
     setTimeout(arrumar, 0);
     if (b.dataset.rodar) { nativo(b.dataset.rodar); if (b.dataset.rodar === 'olho') [4000, 10000, 20000].forEach(function (t) { setTimeout(function () { nativo('estado'); }, t); }); return; }
+    if (b.dataset.corridas) { corrTodas = !corrTodas; renderCorridasDia(itens()); arrumar(); if (!corrTodas) $('#corridas-dia').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
     if (b.dataset.voltar) { alternarVoltar(b.dataset.voltar); return; }

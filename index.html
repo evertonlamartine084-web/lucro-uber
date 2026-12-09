@@ -322,7 +322,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
 .rl { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--fio); color: var(--nevoa-2); }
 .rl b { font-size: 20px; font-weight: 800; color: var(--nevoa); white-space: nowrap; }
 .rl b.g { color: var(--ganho); }
-#app { overflow-x: clip; }
+html { overflow-x: clip; }
 .tela.vem-dir { animation: vem-dir .24s cubic-bezier(.2, .8, .2, 1); }
 .tela.vem-esq { animation: vem-esq .24s cubic-bezier(.2, .8, .2, 1); }
 @keyframes vem-dir { from { transform: translateX(56px); opacity: 0; } }
@@ -2092,7 +2092,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '47';
+  var VERSAO = '48';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

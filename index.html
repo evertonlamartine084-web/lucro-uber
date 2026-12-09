@@ -2132,8 +2132,10 @@ label textarea { font-weight: 500; }
     nativo('importados|' + Object.keys(dias).sort().slice(-5).join(','));
   }
   window.kmNativo = function (e) {
-    var antes = kmEstado && kmEstado.rodando;
+    var antes = kmEstado && kmEstado.rodando, olhoAntes = kmEstado ? kmEstado.olho : null;
     kmEstado = e; pintarRodar();
+    // Ligou o leitor de ofertas: começou a trabalhar. A contagem dos km começa junto, sem outro toque.
+    if (olhoAntes === false && e.olho === true && !e.rodando) nativo('comecar');
     if (antes !== e.rodando) avisoParar();
     if (usuario && !e.rodando) avisarImportados();
     if (usuario && (e.aqui || !$('#agora').hidden)) { renderAgora(itens()); arrumar(); }
@@ -2290,7 +2292,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '51';
+  var VERSAO = '52';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

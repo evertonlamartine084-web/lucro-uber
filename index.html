@@ -528,6 +528,41 @@ label.rot, .chips label { box-shadow: none; }
 .ir { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: var(--nevoa); }
 .ir svg.i { width: 20px; height: 20px; }
 .rodape { padding-top: 18px; }
+
+/* ---------- folhas no estilo novo: lista agrupada com ícone, campos e botões de vidro ---------- */
+#painel { padding: 10px 16px calc(20px + var(--sab)); gap: 14px; }
+#painel > h2 { min-height: 40px; padding: 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.escolha { gap: 0; }
+.escolha button { min-height: 60px; padding: 0 16px; border: 0; border-radius: 0; background: rgba(255, 255, 255, .08); box-shadow: inset 0 -.5px 0 rgba(255, 255, 255, .14); font-size: 17px; font-weight: 600; letter-spacing: -.01em; gap: 14px; justify-content: flex-start; text-align: left; }
+.escolha button:first-child { border-radius: 24px 24px 0 0; }
+.escolha button:nth-last-child(2) { border-radius: 0 0 24px 24px; box-shadow: none; }
+.escolha button:first-child:nth-last-child(2) { border-radius: 24px; }
+.escolha button:active { background: rgba(255, 255, 255, .16); }
+.escolha button span:first-child { order: 2; flex: 1; min-width: 0; }
+.escolha button span + span { order: 1; width: 36px; height: 36px; background: rgba(255, 255, 255, .14); font-size: 20px; font-weight: 600; }
+.escolha button:not([data-cancelar])::after { content: ''; order: 3; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid rgba(235, 240, 247, .45); border-top: 2px solid rgba(235, 240, 247, .45); transform: rotate(45deg); }
+.escolha .e-ganho span + span { background: rgba(156, 203, 255, .2); }
+.escolha .e-gasto span + span { background: rgba(255, 176, 122, .2); }
+.escolha .e-cancelar { font-weight: 600; }
+.escolha button[data-cancelar] { justify-content: center; min-height: 54px; margin-top: 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); font-size: 17px; font-weight: 600; }
+.escolha button[data-cancelar] span:first-child { flex: none; }
+
+form { gap: 10px; }
+label { min-height: 66px; padding: 11px 16px 10px; border-radius: 20px; }
+label input { font-weight: 700; font-size: 24px; letter-spacing: -.02em; }
+label input[type="date"], label input[type="email"], label input[type="password"] { font-weight: 600; }
+label textarea { font-weight: 500; }
+.campos label input { font-size: 24px; }
+.campo { padding: 0 4px; }
+.chips span { min-height: 40px; background: rgba(255, 255, 255, .08); box-shadow: var(--brilho); font-weight: 500; }
+.chips input:checked + span { background: #fff; font-weight: 600; }
+.acoes { margin-top: 8px; gap: 10px; }
+.acoes button { min-height: 54px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); font-size: 17px; font-weight: 600; }
+.acoes .ok { font-weight: 700; }
+.resultado h3 { font-weight: 700; letter-spacing: -.02em; }
+.escala div::before { box-shadow: none; background: rgba(255, 255, 255, .16); }
+.grande > b, .trio b, .grade b, .conta-par b, .tab-min td, .tab-min tr.alvo td, .rl b, .faixa .l1 .v, .tabela td:last-child, .veredito .num, .passo b, #rodar .km { font-weight: 700; }
+.grande > b { letter-spacing: -.03em; }
 </style>
 </head>
 <body>
@@ -2255,7 +2290,7 @@ label.rot, .chips label { box-shadow: none; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '50';
+  var VERSAO = '51';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -322,6 +322,13 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
 .rl { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--fio); color: var(--nevoa-2); }
 .rl b { font-size: 20px; font-weight: 800; color: var(--nevoa); white-space: nowrap; }
 .rl b.g { color: var(--ganho); }
+.rl.chave { align-items: center; padding: 10px 0; }
+.rl.chave > span { flex: 1; min-width: 0; }
+.rl.chave b { display: block; font-size: 17px; font-weight: 700; white-space: normal; }
+.rl.chave small { display: block; font-size: 13px; line-height: 1.35; color: var(--nevoa-2); }
+.rl.chave .link { flex: none; }
+.opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.opcoes .link { white-space: normal; padding: 8px 18px; text-align: center; }
 .rl b.c { color: var(--gasto); }
 .regua { position: relative; height: 8px; margin: 2px 0 0; border-radius: 4px; background: var(--asfalto-2); }
 .regua > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--ganho); }
@@ -965,63 +972,63 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     if (mapaL) desenharMapa(lugares(itens()));
   };
   // Início: onde esperar neste horário e quanto custa voltar para casa. Só aparece quando há dado para isso.
+  // Início, parte "agora": primeiro o que se liga e desliga na rua, depois onde esperar, e por último os ajustes, recolhidos.
   function renderAgora(lista) {
     var el = $('#agora'), aqui = kmEstado && kmEstado.aqui, casa = cfg().casa, h = '';
-    var k = Math.floor(new Date().getHours() / 2);
-    var ls = lugares(lista, k).filter(function (o) { return o.n >= 3; });
-    ls.forEach(function (o) { o.ph = o.valor / ((o.min + o.espera) / 60); });
-    ls.sort(function (a, b) { return b.ph - a.ph; });
-    if (ls.length) {
-      h += '<div class="cab"><h3>Onde esperar agora</h3><span class="muted small n">entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h</span></div>';
-      ls.slice(0, 3).forEach(function (o, i) {
-        var nome = bairro(o), onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
-        h += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener">' +
-          '<span class="pino n" aria-hidden="true">' + (i + 1) + '</span><span class="q">' + esc(nome || onde) + (nome && aqui ? '<small class="perto">' + onde + '</small>' : '') +
-          '<small class="n">' + o.n + ' corridas<i class="pt"></i>espera média de ' + Math.round(o.espera / o.n) + ' min</small></span><span class="v n">' + BRL0.format(o.ph) + '<small>/h</small></span></a></div>';
-      });
-      pedirBairros(ls.slice(0, 3));
-      h += '<p class="muted small">Áreas de cerca de 1 km onde, entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h, as suas corridas renderam mais por hora, já contando o tempo parado esperando. Toque para abrir no mapa. Só entra área com 3 corridas ou mais nesse horário.</p>';
-    }
-    var d = diaMedio(lista);
-    if (aqui && casa && d && d.km > 0) {
-      var km = distKm(aqui, casa) * RUA, gasKm = d.ganho * taxa / d.km, ganhoKm = d.ganho / (d.km * (d.fracao || 1));
-      if (km >= 1) {
-        h += '<div class="bloco"><h3>Voltar para casa</h3><div class="grade n"><div><span>Distância</span><b>' + N0.format(km) + ' km</b></div>' +
-          '<div><span>Gasolina, voltando vazio</span><b class="c">−' + BRL.format(km * gasKm) + '</b></div></div>' +
-          '<div class="veredito"><div class="txt"><b>' + (km >= 4 ? 'Vale ligar o destino da Uber' : 'Perto assim, o destino da Uber quase não faz diferença') + '</b><span>Uma corrida nesse caminho paga cerca de</span></div><span class="num n g">+' + BRL0.format(km * ganhoKm) + '</span></div>' +
-          '<p class="muted small">Distância em linha reta, aumentada em 35% para aproximar o caminho pela rua. A corrida no caminho é uma estimativa pelo seu ganho médio por km em corrida; o destino da Uber pode demorar a achar passageiro.</p></div>';
+    if (NATIVO) {
+      var vt = voltar(), ligado = vt.dia === iso(hoje()), olho = kmEstado && kmEstado.olho, d = diaMedio(lista), longe = '';
+      if (aqui && casa && d && d.km > 0) {
+        var km = distKm(aqui, casa) * RUA;
+        if (km >= 1) longe = 'Você está a ' + N0.format(km) + ' km de casa. Voltar vazio gasta cerca de ' + BRL0.format(km * d.ganho * taxa / d.km) + ' de gasolina; uma corrida no caminho paga cerca de ' + BRL0.format(km * d.ganho / (d.km * (d.fracao || 1))) + '.';
       }
+      h += '<div class="bloco"><h3>Na rua</h3>' +
+        '<div class="rl chave"><span><b>Leitor de ofertas</b><small>' + (olho ? 'Ligado. Avisa em cada oferta se vale.' : olho === false ? 'Desligado. Você não recebe o aviso das ofertas.' : 'Avisa em cada oferta se vale.') + '</small></span>' +
+        '<button type="button" class="link' + (olho ? ' contorno' : '') + '" data-rodar="olho">' + (olho ? 'Desligar' : olho === false ? 'Ligar' : 'Ligar ou desligar') + '</button></div>' +
+        '<div class="rl chave"><span><b>Volta para casa</b><small>' + (!vt.p.length ? 'Informe para onde você costuma voltar.' : ligado ? 'Ligada: ' + esc(nomePonto(vt.p[vt.alvo] || vt.p[0])) + '. O aviso marca com 🏠 as corridas que terminam a até ' + vt.km + ' km de lá.' : 'Na hora de ir embora, toque no lugar para onde vai hoje.') + '</small></span>' +
+        (!vt.p.length ? '<button type="button" class="link" data-novo="voltar">Informar</button>' : ligado ? '<button type="button" class="link contorno" data-voltar="off">Desligar</button>' : '') + '</div>' +
+        (vt.p.length && !ligado ? '<div class="opcoes">' + vt.p.map(function (x, i) { return '<button type="button" class="link" data-voltar="' + i + '">' + esc(nomePonto(x)) + '</button>'; }).join('') + '</div>' : '') +
+        (longe ? '<p class="muted">' + longe + '</p>' : '') +
+        '<p class="muted small">Leitor: o iPhone pede a sua confirmação; na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho. Ele também abre quando você toca em Começar a rodar.</p>' +
+        '<p class="muted small">Volta para casa: o leitor procura o endereço de destino da oferta no serviço de mapas da Apple e mede a distância até o lugar escolhido. Desliga sozinha no dia seguinte. A distância até a sua casa é em linha reta, aumentada em 35%; a corrida no caminho é uma estimativa pelo seu ganho médio por km.</p></div>';
     }
+    // Onde esperar: os seus pontos de apoio mais perto e, embaixo, as áreas onde as suas corridas renderam mais neste horário.
+    var k = Math.floor(new Date().getHours() / 2), espera = '';
     if (NATIVO && apoio().length) {
       var pts = apoio().map(function (n) { var c = apoioOnde[n]; return { n: n, c: c, km: c && aqui ? distKm(aqui, c) * RUA : null }; });
       var faltam = pts.filter(function (x) { return !x.c; }).map(function (x) { return x.n; });
       if (faltam.length && !apoioPedido) { apoioPedido = true; nativo('lugares|' + faltam.join(';')); }
       var achados = pts.filter(function (x) { return x.c; }), dadosAp = apoioDados(lista);
       if (aqui) achados.sort(function (a, b) { return a.km - b.km; });
-      h += '<div class="bloco"><h3>Pontos de apoio</h3>' + (achados.length ? '<p>' + (aqui ? 'Os mais perto de você agora, para parar e esperar quando estiver fraco.' : 'Lugares para parar e esperar quando estiver fraco.') + '</p>' +
-        achados.slice(0, 4).map(function (x) {
-          var da = dadosAp[x.n], melhor = da ? Object.keys(da.b).sort(function (a, b) { return da.b[b] - da.b[a]; })[0] : null;
-          return '<div class="rl"><span>' + esc(nomePonto(x.n)) + (x.km != null ? ' <small class="n">' + N1.format(x.km) + ' km</small>' : '') +
-            (da ? '<small class="n" style="display:block">' + da.n + (da.n === 1 ? ' corrida sua saiu' : ' corridas suas saíram') + ' daqui, ' + BRL0.format(da.valor / (da.min / 60)) + '/h' + (da.n >= 3 ? ', mais entre ' + melhor * 2 + 'h e ' + (melhor * 2 + 2) + 'h' : '') + '</small>' : '') + '</span>' +
-            '<a class="link" href="https://maps.apple.com/?daddr=' + x.c[0] + ',' + x.c[1] + '&dirflg=d">Ir</a></div>';
-        }).join('') : '<p class="muted">Procurando os lugares no mapa…</p>') +
-        '<p class="muted small">Lista sua, de lugares com movimento e onde dá para parar com segurança. A distância é em linha reta, aumentada em 35%. "Ir" abre o caminho no Mapas. Embaixo de cada lugar aparecem as suas corridas que começaram a até 1 km dele, nos dias com trajeto e relatório; sem essa linha, ainda não há corrida sua por ali.</p>' +
-        '<div><button type="button" class="link" data-novo="apoio">Mudar os pontos de apoio</button></div></div>';
+      espera += achados.length ? '<p>' + (aqui ? 'Seus pontos de apoio mais perto.' : 'Seus pontos de apoio.') + '</p>' + achados.slice(0, 3).map(function (x) {
+        var da = dadosAp[x.n], melhor = da ? Object.keys(da.b).sort(function (a, b) { return da.b[b] - da.b[a]; })[0] : null;
+        return '<div class="rl chave"><span><b>' + esc(nomePonto(x.n)) + '</b><small class="n">' + (x.km != null ? N1.format(x.km) + ' km' : '') +
+          (da ? (x.km != null ? '<i class="pt"></i>' : '') + da.n + (da.n === 1 ? ' corrida saiu' : ' corridas saíram') + ' daqui, ' + BRL0.format(da.valor / (da.min / 60)) + '/h' + (da.n >= 3 ? ', mais entre ' + melhor * 2 + 'h e ' + (melhor * 2 + 2) + 'h' : '') : '') + '</small></span>' +
+          '<a class="link" href="https://maps.apple.com/?daddr=' + x.c[0] + ',' + x.c[1] + '&dirflg=d">Ir</a></div>';
+      }).join('') : '<p class="muted">Procurando os seus pontos de apoio no mapa…</p>';
+      espera += '<p class="muted small">Pontos de apoio: lista sua, de lugares com movimento e onde dá para parar com segurança. A distância é em linha reta, aumentada em 35%. "Ir" abre o caminho no Mapas. Quando há corridas suas que começaram a até 1 km do ponto, elas aparecem embaixo do nome.</p>';
     }
+    var ls = lugares(lista, k).filter(function (o) { return o.n >= 3; });
+    ls.forEach(function (o) { o.ph = o.valor / ((o.min + o.espera) / 60); });
+    ls.sort(function (a, b) { return b.ph - a.ph; });
+    if (ls.length) {
+      espera += '<p>Onde as suas corridas renderam mais entre ' + k * 2 + 'h e ' + (k * 2 + 2) + 'h.</p>';
+      ls.slice(0, 3).forEach(function (o, i) {
+        var nome = bairro(o), onde = aqui ? (distKm(aqui, [o.lat, o.lon]) < 0.8 ? 'Aqui perto' : N1.format(distKm(aqui, [o.lat, o.lon]) * RUA) + ' km ' + (rumo(aqui, [o.lat, o.lon]).length <= 5 ? 'ao ' : 'a ') + rumo(aqui, [o.lat, o.lon])) : 'Ver no mapa';
+        espera += '<div class="item"><a class="ed" href="https://maps.apple.com/?ll=' + o.lat + ',' + o.lon + '&q=Ponto%20de%20espera" target="_blank" rel="noopener">' +
+          '<span class="pino n" aria-hidden="true">' + (i + 1) + '</span><span class="q">' + esc(nome || onde) + (nome && aqui ? '<small class="perto">' + onde + '</small>' : '') +
+          '<small class="n">' + o.n + ' corridas<i class="pt"></i>espera média de ' + Math.round(o.espera / o.n) + ' min</small></span><span class="v n">' + BRL0.format(o.ph) + '<small>/h</small></span></a></div>';
+      });
+      pedirBairros(ls.slice(0, 3));
+      espera += '<p class="muted small">Áreas de cerca de 1 km onde, neste horário, as suas corridas renderam mais por hora, já contando o tempo parado esperando. Toque para abrir no mapa. Só entra área com 3 corridas ou mais nesse horário.</p>';
+    }
+    if (espera) h += '<div class="bloco"><h3>Onde esperar</h3>' + espera + '</div>';
     if (NATIVO) {
-      var vt = voltar(), ligado = vt.dia === iso(hoje());
-      h += '<div class="bloco"><h3>Leitor de ofertas</h3><p>Lê cada oferta da Uber e avisa na hora se vale. Abre sozinho quando você toca em Começar a rodar.</p>' +
-        '<div><button type="button" class="link contorno largo" data-rodar="olho">Ligar ou desligar o leitor</button></div>' +
-        '<p class="muted small">O iPhone pede a sua confirmação: na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho.</p></div>';
-      h += '<div class="bloco"><h3>Voltando para casa</h3>' +
-        (vt.p.length ? '<p>' + (ligado ? '<b>Ligado: ' + esc(nomePonto(vt.p[vt.alvo] || vt.p[0])) + '.</b> O aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de lá.' : 'Na hora de ir embora, toque no lugar para onde você vai hoje. O aviso da oferta destaca com 🏠 as corridas que terminam a até ' + vt.km + ' km de lá.') + '</p>' +
-          (ligado ? '<div><button type="button" class="link contorno largo" data-voltar="off">Desligar</button></div>'
-            : vt.p.map(function (x, i) { return '<div><button type="button" class="link contorno largo" data-voltar="' + i + '">Vou para ' + esc(nomePonto(x)) + '</button></div>'; }).join(''))
-          : '<p class="muted">Diga para onde você costuma voltar.</p>') +
-        '<p class="muted small">Vale para o leitor de tela do iPhone. Ele procura o endereço de destino da oferta no serviço de mapas da Apple e mede a distância até os seus pontos de volta. Desliga sozinho no dia seguinte.</p>' +
-        '<div><button type="button" class="link" data-novo="voltar">' + (vt.p.length ? 'Mudar os pontos de volta' : 'Informar os pontos de volta') + '</button></div></div>';
+      h += '<details class="nota"><summary>Ajustar lugares</summary><div class="opcoes">' +
+        '<button type="button" class="link" data-novo="apoio">Pontos de apoio</button>' +
+        '<button type="button" class="link" data-novo="voltar">Pontos de volta</button>' +
+        (aqui ? '<button type="button" class="link" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button>' : '') +
+        '</div></details>';
     }
-    if (aqui && NATIVO) h += '<div><button type="button" class="link contorno largo" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button></div>';
     el.hidden = !h; el.innerHTML = h;
   }
   // Pontos de volta: endereços escritos por você; o leitor de tela mede a distância do destino da oferta até eles.
@@ -2017,7 +2024,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '42';
+  var VERSAO = '43';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2030,13 +2037,13 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     render();
     if (window.claude && window.claude.use) { iniciarClaude(); return; }
     iniciarNuvem(); verificarVersao();
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') verificarVersao(); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificarVersao(); if (NATIVO && usuario) nativo('estado'); } });
   }
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     setTimeout(arrumar, 0);
-    if (b.dataset.rodar) { nativo(b.dataset.rodar); return; }
+    if (b.dataset.rodar) { nativo(b.dataset.rodar); if (b.dataset.rodar === 'olho') [4000, 10000, 20000].forEach(function (t) { setTimeout(function () { nativo('estado'); }, t); }); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
     if (b.dataset.voltar) { alternarVoltar(b.dataset.voltar); return; }

@@ -2126,7 +2126,13 @@ label textarea { font-weight: 500; }
     if (fixoDia > 0) p.fixoDia = Math.round(fixoDia * 100) / 100;
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
+    // Todos os pontos de volta, para o app parar de contar sozinho quando o carro fica parado em casa.
+    var casas = vt.p.map(function (x) { return String(x).replace(/[;|]/g, ' ').trim(); }).filter(function (x) { return x.length >= 4 && x.length <= 70; });
+    if (Array.isArray(cs) && cs.length === 2) casas.push(cs[0] + ',' + cs[1]);
+    var tc = casas.join(';');
+    if (tc !== casasAntes) { casasAntes = tc; nativo('casas|' + tc); }
   }
+  var casasAntes = null;
   function avisarImportados() {
     var dias = {}; docs.forEach(function (x) { if (x.tipo === 'ganho' && x.origem === 'relatorio' && Array.isArray(x.viagens) && x.viagens.length) dias[String(x.data).slice(0, 10)] = 1; });
     nativo('importados|' + Object.keys(dias).sort().slice(-5).join(','));
@@ -2292,7 +2298,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '52';
+  var VERSAO = '53';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

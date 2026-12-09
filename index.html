@@ -1363,7 +1363,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
     renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
-    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora' }[modo];
+    $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
 
@@ -1930,22 +1930,66 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     kmAviso = e.aviso || null;
     guardarKm();
   };
+  // Sem internet: a página abre com a última cópia dos dados guardada no aparelho. O que for lançado fica numa fila e sobe quando o sinal voltar.
+  var COPIA_KEY = 'lucro-uber-copia', FILA_KEY = 'lucro-uber-fila', fila = { uid: null, itens: {} }, copiaDe = null;
+  try { var fl = JSON.parse(localStorage.getItem(FILA_KEY) || 'null'); if (fl && fl.uid && fl.itens) fila = fl; } catch (e) { }
+  function gravarFila() { try { localStorage.setItem(FILA_KEY, JSON.stringify(fila)); } catch (e) { } }
+  function gravarCopia() {
+    if (!usuario || modo !== 'nuvem') return;
+    var o = { uid: usuario.id, quando: Date.now(), docs: docs.filter(function (d) { return d.tipo !== 'rota'; }) };
+    try { localStorage.setItem(COPIA_KEY, JSON.stringify(o)); }
+    catch (e) {   // não coube: guarda sem o trajeto minuto a minuto, que é a parte pesada
+      o.docs = o.docs.map(function (d) { if (!d.t) return d; var c = Object.assign({}, d); delete c.t; return c; });
+      try { localStorage.setItem(COPIA_KEY, JSON.stringify(o)); } catch (e2) { }
+    }
+  }
+  function abrirSemRede() {
+    var c = null; try { c = JSON.parse(localStorage.getItem(COPIA_KEY) || 'null'); } catch (e) { }
+    if (!c || !c.uid || !Array.isArray(c.docs)) return false;
+    usuario = { id: c.uid }; copiaDe = c.quando; modo = 'offline';
+    docs = c.docs.slice();
+    if (fila.uid === c.uid) Object.keys(fila.itens).forEach(function (id) { docs = docs.filter(function (d) { return d.id !== id; }).concat([Object.assign({ id: id }, fila.itens[id])]); });
+    $('#entrar').hidden = true; $('#app').hidden = false; render();
+    if (NATIVO) nativo('estado');
+    return true;
+  }
+  function textoSemRede() {
+    var q = copiaDe ? new Date(copiaDe) : null, n = fila.uid === (usuario && usuario.id) ? Object.keys(fila.itens).length : 0;
+    return 'Sem internet' + (q ? '. Dados de ' + String(q.getDate()).padStart(2, '0') + '/' + String(q.getMonth() + 1).padStart(2, '0') + ' às ' + hm(q.getHours() * 60 + q.getMinutes()) : '') +
+      (n ? '. ' + n + (n === 1 ? ' lançamento espera' : ' lançamentos esperam') + ' o sinal para subir' : '') + '.';
+  }
+  function voltouARede() { if ((modo !== 'offline' && modo !== 'semrede') || tipoForm || !$('#painel').hidden) return; if (NATIVO) nativo('recarregar'); else location.reload(); }
+  window.addEventListener('online', voltouARede);
   async function salvar(id, data) {
     if (col) { await col.doc(id).set(data); return; }
+    if (modo === 'offline') {
+      if (fila.uid !== usuario.id) fila = { uid: usuario.id, itens: {} };
+      fila.itens[id] = data; gravarFila(); $('#status').textContent = textoSemRede();
+      docs = docs.filter(function (d) { return d.id !== id; }).concat([Object.assign({ id: id }, data)]);
+      return;
+    }
     if (sb) {
       var r = await sb.from('lancamentos').upsert({ user_id: usuario.id, id: id, dados: data, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,id' });
       if (r.error) throw r.error;
     }
     docs = docs.filter(function (d) { return d.id !== id; }).concat([Object.assign({ id: id }, data)]);
-    if (!sb) gravarLocal();
+    if (!sb) gravarLocal(); else gravarCopia();
   }
   async function remover(id) {
     if (col) { await col.doc(id).delete(); return; }
+    if (modo === 'offline') {   // o que ainda não subiu pode ser desfeito; o que já está na conta só se apaga com internet
+      if (fila.uid === usuario.id && fila.itens[id] && !(copiaTem(id))) { delete fila.itens[id]; gravarFila(); docs = docs.filter(function (d) { return d.id !== id; }); return; }
+      throw new Error('offline');
+    }
     if (sb) { var r = await sb.from('lancamentos').delete().eq('id', id); if (r.error) throw r.error; }
     docs = docs.filter(function (d) { return d.id !== id; });
-    if (!sb) gravarLocal();
+    if (!sb) gravarLocal(); else gravarCopia();
   }
-  async function apagar(id) { await remover(id); render(); }
+  function copiaTem(id) { try { var c = JSON.parse(localStorage.getItem(COPIA_KEY) || 'null'); return !!c && c.docs.some(function (d) { return d.id === id; }); } catch (e) { return false; } }
+  async function apagar(id) {
+    try { await remover(id); render(); }
+    catch (e) { render(); $('#status').textContent = modo === 'offline' ? 'Sem internet: para apagar um lançamento que já está na conta, espere o sinal voltar.' : 'Não apagou. Confira a internet e tente de novo.'; }
+  }
 
   /* Dentro do Claude: banco da própria página. */
   async function iniciarClaude() {
@@ -1979,8 +2023,10 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
       await carregarScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js');
       sb = window.supabase.createClient(SB_URL, SB_KEY);
       var r = await sb.auth.getSession();
-      if (r.data && r.data.session) await entrou(r.data.session.user); else telaLogin();
-    } catch (e) { modo = 'semrede'; render(); }
+      if (r.data && r.data.session) await entrou(r.data.session.user);
+      else if (navigator.onLine === false && abrirSemRede()) { }
+      else telaLogin();
+    } catch (e) { if (!abrirSemRede()) { modo = 'semrede'; render(); } }
   }
   async function entrou(user) {
     usuario = user; modo = 'carregando';
@@ -1997,10 +2043,19 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
         if (!up.error) localStorage.removeItem(LOCAL_KEY);
       }
     } catch (e) {}
-    var r = await sb.from('lancamentos').select('id,dados').not('id', 'like', 'rota-%');   // o desenho do caminho é grande: só é buscado quando o mapa abre
-    if (r.error) { modo = 'erro'; render(); return; }
+    // O que foi lançado sem internet sobe agora, antes de ler a conta.
+    try {
+      var ids = fila.uid === user.id ? Object.keys(fila.itens) : [];
+      if (ids.length) {
+        var sobe = await sb.from('lancamentos').upsert(ids.map(function (id) { return { user_id: user.id, id: id, dados: fila.itens[id], atualizado_em: new Date().toISOString() }; }), { onConflict: 'user_id,id' });
+        if (!sobe.error) { fila = { uid: null, itens: {} }; gravarFila(); }
+      }
+    } catch (e) { }
+    var r = null;
+    try { r = await sb.from('lancamentos').select('id,dados').not('id', 'like', 'rota-%'); } catch (e) { r = { error: e }; }   // o desenho do caminho é grande: só é buscado quando o mapa abre
+    if (r.error) { if (!abrirSemRede()) { modo = 'erro'; render(); } return; }
     docs = r.data.map(function (l) { return Object.assign({}, l.dados, { id: l.id }); });
-    modo = 'nuvem'; render();
+    modo = 'nuvem'; gravarCopia(); render();
     if (NATIVO) nativo('estado');
   }
   async function autenticar(criar) {
@@ -2024,7 +2079,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '43';
+  var VERSAO = '44';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2037,7 +2092,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
     render();
     if (window.claude && window.claude.use) { iniciarClaude(); return; }
     iniciarNuvem(); verificarVersao();
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { verificarVersao(); if (NATIVO && usuario) nativo('estado'); } });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { if (navigator.onLine !== false) voltouARede(); verificarVersao(); if (NATIVO && usuario) nativo('estado'); } });
   }
 
   document.addEventListener('click', function (e) {

@@ -322,6 +322,12 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
 .rl { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--fio); color: var(--nevoa-2); }
 .rl b { font-size: 20px; font-weight: 800; color: var(--nevoa); white-space: nowrap; }
 .rl b.g { color: var(--ganho); }
+#app { overflow-x: clip; }
+.tela.vem-dir { animation: vem-dir .24s cubic-bezier(.2, .8, .2, 1); }
+.tela.vem-esq { animation: vem-esq .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes vem-dir { from { transform: translateX(56px); opacity: 0; } }
+@keyframes vem-esq { from { transform: translateX(-56px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tela.vem-dir, .tela.vem-esq { animation: none; } }
 .rl.chave { align-items: center; padding: 10px 0; }
 .rl.chave > span { flex: 1; min-width: 0; }
 .rl.chave b { display: block; font-size: 17px; font-weight: 700; white-space: normal; }
@@ -767,8 +773,15 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   var tela = 'inicio', TELAS = { inicio: 'Início', mes: 'Mês', horas: 'Desempenho', plano: 'Planejar', carro: 'Carro', conta: 'Conta' };
   function menu() {}
   function irPara(nome) {
+    var ordem = ['inicio', 'mes', 'horas', 'plano', 'carro', 'conta'], de = ordem.indexOf(tela);
     tela = TELAS[nome] ? nome : 'inicio';
-    document.querySelectorAll('.tela').forEach(function (t) { t.hidden = t.dataset.nome !== tela; });
+    var para = ordem.indexOf(tela);
+    document.querySelectorAll('.tela').forEach(function (t) {
+      t.hidden = t.dataset.nome !== tela;
+      t.classList.remove('vem-dir', 'vem-esq');
+      // A aba nova entra do lado para onde você foi: da direita ao avançar, da esquerda ao voltar.
+      if (!t.hidden && de !== para && de >= 0) { void t.offsetWidth; t.classList.add(para > de ? 'vem-dir' : 'vem-esq'); }
+    });
     document.querySelectorAll('#menu [data-tela]').forEach(function (b) { if (b.dataset.tela === tela) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('#titulo-tela').textContent = TELAS[tela]; $('#app').dataset.t = tela;
     var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = '#323D4B';
@@ -2079,7 +2092,7 @@ select { -webkit-appearance: none; appearance: none; min-height: 44px; padding: 
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '46';
+  var VERSAO = '47';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

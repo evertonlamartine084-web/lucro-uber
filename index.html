@@ -563,6 +563,12 @@ label textarea { font-weight: 500; }
 .escala div::before { box-shadow: none; background: rgba(255, 255, 255, .16); }
 .grande > b, .trio b, .grade b, .conta-par b, .tab-min td, .tab-min tr.alvo td, .rl b, .faixa .l1 .v, .tabela td:last-child, .veredito .num, .passo b, #rodar .km { font-weight: 700; }
 .grande > b { letter-spacing: -.03em; }
+
+/* zonas de Natal: botões de marcar, como pílulas */
+.zonas { display: flex; gap: 8px; padding: 2px 0 12px; }
+.zonas button { flex: 1; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 15px; font-weight: 500; }
+.zonas button[aria-pressed="true"] { background: #fff; color: var(--tinta); font-weight: 600; }
+.zonas button:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -1169,6 +1175,7 @@ label textarea { font-weight: 500; }
           : '<button type="button" class="sw" role="switch" aria-checked="' + !!olho + '" aria-label="Leitor de ofertas" data-rodar="olho"></button>') + '</div>' +
         '<div class="rl chave"><span><b>Volta para casa</b><small>' + (!vt.p.length ? 'Informe para onde você costuma voltar.' : ligado ? 'Ligada: ' + esc(nomePonto(vt.p[vt.alvo] || vt.p[0])) + '. Marca com 🏠 as corridas que terminam a até ' + vt.km + ' km de lá.' : 'Marca com 🏠 as corridas que terminam perto.') + '</small></span>' +
         (!vt.p.length ? '<button type="button" class="link" data-novo="voltar">Informar</button>' : '<button type="button" class="sw" role="switch" aria-checked="' + ligado + '" aria-label="Volta para casa" data-voltar="' + (ligado ? 'off' : vt.p.length === 1 ? '0' : 'qual') + '"></button>') + '</div>' +
+        linhaZonas() +
         (longe ? '<p class="muted">' + longe + '</p>' : '') +
         '<p class="muted small">Leitor: o iPhone pede a sua confirmação; na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho. Ele também abre quando você toca em Começar a rodar.</p>' +
         '<p class="muted small">Volta para casa: o leitor procura o endereço de destino da oferta no serviço de mapas da Apple e mede a distância até o lugar escolhido. Desliga sozinha no dia seguinte. A distância até a sua casa é em linha reta, aumentada em 35%; a corrida no caminho é uma estimativa pelo seu ganho médio por km.</p></div>';
@@ -1237,6 +1244,24 @@ label textarea { font-weight: 500; }
     var v = JSON.parse(JSON.stringify(voltar()));
     if (qual === 'off') v.dia = null; else { v.dia = iso(hoje()); v.alvo = Number(qual) || 0; }
     var reg = Object.assign(cfg(), { tipo: 'config', voltar: v });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () {});
+  }
+  // Zonas de Natal onde quer rodar. Nenhuma marcada = toda Natal. O leitor avisa a corrida que termina fora.
+  var ZONAS = [['norte', 'Norte'], ['sul', 'Sul'], ['leste', 'Leste'], ['oeste', 'Oeste']];
+  function zonas() { var z = cfg().zonas; return Array.isArray(z) ? z.filter(function (x) { return ZONAS.some(function (y) { return y[0] === x; }); }) : []; }
+  function linhaZonas() {
+    var z = zonas(), nomes = ZONAS.filter(function (y) { return z.indexOf(y[0]) >= 0; }).map(function (y) { return y[1]; });
+    var frase = !z.length ? 'Toque nas zonas onde quer rodar. O leitor avisa quando a corrida termina fora delas.'
+      : 'Só ' + (nomes.length === 1 ? 'Zona ' + nomes[0] : 'Zonas ' + nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1]) + '. Avisa quando a corrida termina fora.';
+    return '<div class="rl chave"><span><b>Zona</b><small>' + frase + '</small></span></div><div class="zonas" role="group" aria-label="Zonas onde quer rodar">' +
+      ZONAS.map(function (y) { return '<button type="button" data-zona="' + y[0] + '" aria-pressed="' + (z.indexOf(y[0]) >= 0) + '">' + y[1] + '</button>'; }).join('') + '</div>';
+  }
+  function alternarZona(qual) {
+    var z = zonas(), i = z.indexOf(qual);
+    if (i >= 0) z.splice(i, 1); else z.push(qual);
+    if (z.length === ZONAS.length) z = [];     // as quatro marcadas é o mesmo que toda Natal
+    var reg = Object.assign(cfg(), { tipo: 'config', zonas: z });
     docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
     render(); salvar('config', reg).catch(function () {});
   }
@@ -2124,6 +2149,7 @@ label textarea { font-weight: 500; }
     var vOn = vt.dia === dia && vt.p.length > 0;
     if (vt.p.length || Array.isArray(cs)) { p.voltar = { p: vOn ? [vt.p[vt.alvo] || vt.p[0]] : vt.p, km: vt.km, on: vOn }; if (!vOn && Array.isArray(cs) && cs.length === 2) p.voltar.c = cs; }
     if (fixoDia > 0) p.fixoDia = Math.round(fixoDia * 100) / 100;
+    if (zonas().length) p.zonas = zonas();
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
     // Todos os pontos de volta, para o app parar de contar sozinho quando o carro fica parado em casa.
@@ -2298,7 +2324,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '53';
+  var VERSAO = '54';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2356,6 +2382,7 @@ label textarea { font-weight: 500; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
     if (b.dataset.voltar) { alternarVoltar(b.dataset.voltar); return; }
+    if (b.dataset.zona) { alternarZona(b.dataset.zona); return; }
     if (b.dataset.oferta) { abrirOferta(); return; }
     if (b.dataset.criar) { autenticar(true); return; }
     if (b.dataset.sair) { b.disabled = true; sb.auth.signOut().then(function () { b.disabled = false; telaLogin(); }); return; }

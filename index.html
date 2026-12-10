@@ -1994,11 +1994,22 @@ label textarea { font-weight: 500; }
       var lista = itens(), h = '<h2>Relatório da Uber</h2>', mantidos = 0;
       r.dias.forEach(function (d) {
         var ja = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d.data) ja += x.valor; });
-        // O último dia do relatório pode estar pela metade: se o app já tem mais do que ele, o valor do app fica.
-        d.manter = d.data === r.ate && ja > d.valor + 0.5;
+        // O último dia do relatório pode estar pela metade. Corridas lançadas com horário (pelo leitor) ficam só se
+        // terminaram depois da última do relatório e não estão nele; as outras (e as canceladas) saem.
+        // Lançamento sem horário (à mão) mantém a regra antiga: se o app tem mais que o relatório, fica o do app.
+        var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== 'uber-' + d.data; });
+        var comHora = velhos.filter(function (x) { return Array.isArray(x.viagens) && x.viagens.length && x.origem !== 'relatorio'; });
+        var semHora = velhos.filter(function (x) { return comHora.indexOf(x) < 0; });
+        var fim = (d.viagens || []).reduce(function (m, v) { return Math.max(m, v[1] || 0); }, -1);
+        d.manter = d.data === r.ate && semHora.length > 0 && ja > d.valor + 0.5;
+        d.fica = d.data === r.ate && !d.manter ? comHora.filter(function (x) {
+          var v = x.viagens[x.viagens.length - 1];
+          return v[1] > fim + 5 && !(d.viagens || []).some(function (t) { return Math.abs(t[2] - x.valor) < 0.011; });
+        }) : [];
+        d.mais = d.fica.reduce(function (s, x) { return s + x.valor; }, 0);
         if (d.manter) mantidos++;
         h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small>' + d.corridas + ' corridas' +
-          (d.manter ? ' ·  o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : ja > 0 ? ' ·  hoje no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor) + '</span></div>';
+          (d.manter ? ' ·  o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : d.fica.length ? ' ·  mais ' + (d.fica.length === 1 ? '1 corrida' : d.fica.length + ' corridas') + ' depois do relatório' : ja > 0 ? ' ·  no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor + d.mais) + '</span></div>';
       });
       h += '<div class="item"><div class="q"><b>Total do relatório</b></div><span class="v n">' + BRL.format(r.total) + '</span></div>' +
         '<p class="muted small">' + (mantidos ? 'O último dia do relatório parece incompleto (ele foi gerado antes de você terminar de rodar), então o valor que você lançou nesse dia não muda. Importe de novo quando o dia fechar para trazer os horários das corridas. ' : '') + 'Nos outros dias, os ganhos já lançados serão trocados pelos do relatório. Gasolina e outros gastos não mudam.</p>' +
@@ -2026,7 +2037,8 @@ label textarea { font-weight: 500; }
       for (var i = 0; i < previa.dias.length; i++) {
         var d = previa.dias[i], id = 'uber-' + d.data;
         if (d.manter) continue;
-        var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== id; });
+        var ficam = (d.fica || []).map(function (x) { return x.id; });
+        var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== id && ficam.indexOf(x.id) < 0; });
         for (var j = 0; j < velhos.length; j++) await remover(velhos[j].id);
         await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio', viagens: d.viagens || [] });
       }
@@ -2365,7 +2377,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '56';
+  var VERSAO = '57';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -1448,6 +1448,8 @@ label textarea { font-weight: 500; }
     if (p && (p.nivel || p.pontos != null)) {
       var q = p.quando ? new Date(p.quando * 1000) : null;
       h += '<div class="grande"><b>' + esc(p.nivel || 'Nível não lido') + '</b>' + (p.pontos != null ? '<span>' + N0.format(p.pontos) + ' pontos</span>' : '') + '</div>' +
+        (p.proximo ? (p.alvo && p.pontos != null ? '<div class="barra" aria-hidden="true"><i style="width:' + Math.min(100, Math.round(p.pontos / p.alvo * 100)) + '%"></i></div>' : '') +
+          '<p>Para ' + esc(p.proximo) + (p.alvo && p.pontos != null ? ': faltam <b class="n">' + N0.format(Math.max(0, p.alvo - p.pontos)) + ' pontos</b> (de ' + N0.format(p.alvo) + ').' : '.') + '</p>' : '') +
         (q ? '<p class="muted">Lido em ' + esc(DM.format(q)) + ', às ' + String(q.getHours()).padStart(2, '0') + 'h' + String(q.getMinutes()).padStart(2, '0') + '.</p><p class="muted small">Para atualizar, abra a tela do Uber Pro no app da Uber com o leitor ligado.</p>' : '');
     } else {
       h += '<p class="muted">' + (NATIVO ? 'Com o leitor ligado, abra a tela do Uber Pro no app da Uber: o nível e os pontos aparecem aqui.' : 'O nível aparece aqui quando o leitor do iPhone lê a tela do Uber Pro.') + '</p>';
@@ -2188,7 +2190,8 @@ label textarea { font-weight: 500; }
       var nv = typeof l.nivel === 'string' ? l.nivel.slice(0, 20) : null, pt = l.pontos >= 0 && l.pontos < 100000 ? Math.round(l.pontos) : null;
       if (!nv && pt == null) return true;
       var ant = docs.filter(function (d) { return d.id === 'pro'; })[0] || {};
-      salvar('pro', { tipo: 'pro', nivel: nv || ant.nivel || null, pontos: pt != null ? pt : (ant.pontos != null ? ant.pontos : null), quando: Number(l.quando) || Math.round(Date.now() / 1000) }).then(render).catch(function () { });
+      var px = typeof l.proximo === 'string' ? l.proximo.slice(0, 20) : null, al = l.alvo > 0 && l.alvo < 100000 ? Math.round(l.alvo) : null;
+      salvar('pro', { tipo: 'pro', nivel: nv || ant.nivel || null, pontos: pt != null ? pt : (ant.pontos != null ? ant.pontos : null), proximo: px, alvo: al, quando: Number(l.quando) || Math.round(Date.now() / 1000) }).then(render).catch(function () { });
       return true;
     }
     if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
@@ -2407,7 +2410,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '58';
+  var VERSAO = '59';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

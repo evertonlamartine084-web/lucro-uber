@@ -619,6 +619,7 @@ label textarea { font-weight: 500; }
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
       <section class="card" id="corridas-dia" aria-label="Corridas do dia por ganho por hora" hidden></section>
       <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
+      <section class="card" id="pro" aria-label="Uber Pro"></section>
       <section class="card" id="vazio" aria-label="Km sem corrida"></section>
       <section class="card" id="mapa" aria-label="Onde rende"></section>
       <section class="card" id="origem" aria-label="De onde veio o ganho"></section>
@@ -1435,6 +1436,28 @@ label textarea { font-weight: 500; }
     $('#horas').innerHTML = h;
   }
   function nomeItem(n) { return /^(comiss|commission)/i.test(n) ? 'Bônus de promoção da Uber' : /^(valor extra|extra \(|tip\b)/i.test(n) ? 'Gorjetas' : /^fare$/i.test(n) ? 'Preço' : /^promotion$/i.test(n) ? 'Promoção' : n; }
+  // Uber Pro: o nível lido pelo leitor e quanto as vantagens renderam em cada semana (dos relatórios).
+  function renderPro() {
+    var el = $('#pro'); if (!el) return;
+    var p = docs.filter(function (d) { return d.id === 'pro'; })[0];
+    var semanas = docs.filter(function (d) { return d.tipo === 'relatorio' && Array.isArray(d.detalhe); }).map(function (d) {
+      var v = d.detalhe.filter(function (x) { return x.sub && /uber pro|pro perk/i.test(x.nome || ''); }).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0);
+      return { de: d.de, ate: d.ate, v: v };
+    }).filter(function (s) { return s.v > 0; }).sort(function (a, b) { return String(b.de).localeCompare(String(a.de)); }).slice(0, 6);
+    var h = '<h3>Uber Pro</h3>';
+    if (p && (p.nivel || p.pontos != null)) {
+      var q = p.quando ? new Date(p.quando * 1000) : null;
+      h += '<div class="grande"><b>' + esc(p.nivel || 'Nível não lido') + '</b>' + (p.pontos != null ? '<span>' + N0.format(p.pontos) + ' pontos</span>' : '') + '</div>' +
+        (q ? '<p class="muted">Lido em ' + esc(DM.format(q)) + ', às ' + String(q.getHours()).padStart(2, '0') + 'h' + String(q.getMinutes()).padStart(2, '0') + '.</p><p class="muted small">Para atualizar, abra a tela do Uber Pro no app da Uber com o leitor ligado.</p>' : '');
+    } else {
+      h += '<p class="muted">' + (NATIVO ? 'Com o leitor ligado, abra a tela do Uber Pro no app da Uber: o nível e os pontos aparecem aqui.' : 'O nível aparece aqui quando o leitor do iPhone lê a tela do Uber Pro.') + '</p>';
+    }
+    if (semanas.length) {
+      h += semanas.map(function (s) { return '<div class="rl"><span class="n">Semana de ' + esc(DM.format(deIso(s.de))) + '</span><b class="n g">+' + BRL.format(s.v) + '</b></div>'; }).join('') +
+        '<p class="muted small">Vantagens Uber Pro de cada relatório importado: o extra que o nível rendeu, além do preço das corridas.</p>';
+    }
+    el.innerHTML = h;
+  }
   function renderCorridas(lista) {
     // De onde veio o ganho: o detalhamento do relatório mais recente (preço, promoção, gorjetas).
     var rels = docs.filter(function (d) { return d.tipo === 'relatorio' && Array.isArray(d.detalhe) && d.detalhe.length; })
@@ -1632,7 +1655,7 @@ label textarea { font-weight: 500; }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
@@ -2161,6 +2184,13 @@ label textarea { font-weight: 500; }
   }
   window.kmLancar = function (l) {
     if (usuario && l && (l.tipo === 'oferta' || l.tipo === 'resposta')) return lancarOferta(l);
+    if (usuario && l && l.tipo === 'pro') {     // tela do Uber Pro lida pelo leitor
+      var nv = typeof l.nivel === 'string' ? l.nivel.slice(0, 20) : null, pt = l.pontos >= 0 && l.pontos < 100000 ? Math.round(l.pontos) : null;
+      if (!nv && pt == null) return true;
+      var ant = docs.filter(function (d) { return d.id === 'pro'; })[0] || {};
+      salvar('pro', { tipo: 'pro', nivel: nv || ant.nivel || null, pontos: pt != null ? pt : (ant.pontos != null ? ant.pontos : null), quando: Number(l.quando) || Math.round(Date.now() / 1000) }).then(render).catch(function () { });
+      return true;
+    }
     if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
     var print = l.origem === 'print';
     var reg = { tipo: l.tipo, valor: Math.round(l.valor * 100) / 100, data: /^\d{4}-\d\d-\d\d$/.test(l.data || '') ? l.data : iso(hoje()), origem: print ? 'print' : 'voz' };
@@ -2377,7 +2407,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '57';
+  var VERSAO = '58';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

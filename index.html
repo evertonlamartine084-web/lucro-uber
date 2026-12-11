@@ -2282,8 +2282,10 @@ label textarea { font-weight: 500; }
     if (usuario && l && (l.tipo === 'oferta' || l.tipo === 'resposta')) return lancarOferta(l);
     if (usuario && l && l.tipo === 'pro') {     // tela do Uber Pro lida pelo leitor
       var nv = typeof l.nivel === 'string' ? l.nivel.slice(0, 20) : null, pt = l.pontos >= 0 && l.pontos < 100000 ? Math.round(l.pontos) : null;
-      if (!nv && pt == null) return true;
       var ant = docs.filter(function (d) { return d.id === 'pro'; })[0] || {};
+      // Cartão "mais N pontos": é o que falta; com a meta já conhecida, vira o total.
+      if (pt == null && l.falta >= 0 && l.falta < 100000 && (l.alvo || ant.alvo) && (!nv || !ant.nivel || nv === ant.nivel)) pt = Math.max(0, (l.alvo || ant.alvo) - Math.round(l.falta));
+      if (!nv && pt == null) return true;
       var px = typeof l.proximo === 'string' ? l.proximo.slice(0, 20) : null, al = l.alvo > 0 && l.alvo < 100000 ? Math.round(l.alvo) : null;
       var qd = Number(l.quando) || Math.round(Date.now() / 1000), hist = Array.isArray(ant.hist) ? ant.hist.slice() : [];
       if (pt != null) { if (hist.length && hist[hist.length - 1][1] === pt) hist[hist.length - 1] = [qd, pt]; else hist.push([qd, pt]); }
@@ -2511,7 +2513,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '62';
+  var VERSAO = '63';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

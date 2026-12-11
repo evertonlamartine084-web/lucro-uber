@@ -1193,6 +1193,7 @@ label textarea { font-weight: 500; }
   // Início: onde esperar neste horário e quanto custa voltar para casa. Só aparece quando há dado para isso.
   // Início, parte "agora": primeiro o que se liga e desliga na rua, depois onde esperar, e por último os ajustes, recolhidos.
   function renderAgora(lista) {
+    usarGps();
     var el = $('#agora'), aqui = kmEstado && kmEstado.aqui, casa = cfg().casa, h = '';
     if (NATIVO) {
       var vt = voltar(), ligado = vt.dia === iso(hoje()), olho = kmEstado && kmEstado.olho, d = diaMedio(lista), longe = '';
@@ -1247,7 +1248,8 @@ label textarea { font-weight: 500; }
       h += '<details class="nota"><summary>Ajustar lugares</summary><div class="opcoes">' +
         '<button type="button" class="link" data-novo="apoio">Pontos de apoio</button>' +
         '<button type="button" class="link" data-novo="voltar">Pontos de volta</button>' +
-        (aqui ? '<button type="button" class="link" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button>' : '') +
+        (aqui ? (voltar().p.length ? '<button type="button" class="link" data-marcar="?">Estou num ponto de volta: marcar aqui</button>'
+          : '<button type="button" class="link" data-casa="1">' + (casa ? 'Usar onde estou agora como casa' : 'Marcar este lugar como casa') + '</button>') : '') +
         '</div></details>';
     }
     el.hidden = !h; el.innerHTML = h;
@@ -1258,9 +1260,13 @@ label textarea { font-weight: 500; }
   var apoioOnde = {}, apoioPedido = false;
   try { apoioOnde = JSON.parse(localStorage.getItem('lu-apoio') || '{}') || {}; } catch (e) { apoioOnde = {}; }
   function apoio() { var a = cfg().apoio; return Array.isArray(a) ? a : []; }
+  // Pontos de volta marcados no lugar pelo GPS: valem mais que o endereço achado no mapa (que errou de 4 a 16 km).
+  function pontosGps() { var g = cfg().voltarGps; return g && typeof g === 'object' ? g : {}; }
+  function usarGps() { var g = pontosGps(); Object.keys(g).forEach(function (k) { var c = g[k]; if (Array.isArray(c) && c.length === 2) apoioOnde[k] = c; }); }
   window.kmLugares = function (achados) {
     var mudou = false;
-    Object.keys(achados || {}).forEach(function (k) { var c = achados[k]; if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1])) { apoioOnde[k] = [Number(c[0]), Number(c[1])]; mudou = true; } });
+    var g = pontosGps();
+    Object.keys(achados || {}).forEach(function (k) { var c = achados[k]; if (g[k]) return; if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1])) { apoioOnde[k] = [Number(c[0]), Number(c[1])]; mudou = true; } });
     if (!mudou) return;
     try { localStorage.setItem('lu-apoio', JSON.stringify(apoioOnde)); } catch (e) { }
     renderAgora(itens());
@@ -1327,6 +1333,25 @@ label textarea { font-weight: 500; }
     render(); salvar('config', reg).catch(function () {});
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'hora-casa') mudarHoraCasa(e.target.value); });
+  // "Estou aqui": grava a posição exata de um ponto de volta. Com um ponto só, grava direto; com mais, pergunta qual.
+  function marcarPonto(qual) {
+    var aqui = kmEstado && kmEstado.aqui, pts = voltar().p; if (!aqui) return;
+    if (qual == null && pts.length > 1) {
+      mostrar('<h2>Onde você está?</h2><p class="muted">Grava este lugar exato como o ponto escolhido. Fique parado nele ao marcar.</p><div class="escolha">' +
+        pts.map(function (x, i) { return '<button type="button" data-marcar="' + i + '"><span>' + esc(nomePonto(x)) + (pontosGps()[x] ? ' <small>(já marcado)</small>' : '') + '</span><span aria-hidden="true">📍</span></button>'; }).join('') +
+        '<button type="button" data-cancelar="1">Cancelar</button></div>');
+      return;
+    }
+    if (!$('#painel').hidden) fechar();
+    var nome = pts[Number(qual) || 0]; if (!nome) return;
+    var g = Object.assign({}, pontosGps()); g[nome] = [Math.round(aqui[0] * 10000) / 10000, Math.round(aqui[1] * 10000) / 10000];
+    apoioOnde[nome] = g[nome];
+    try { localStorage.setItem('lu-apoio', JSON.stringify(apoioOnde)); } catch (e) { }
+    var reg = Object.assign(cfg(), { tipo: 'config', voltarGps: g });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () { });
+    $('#status').textContent = 'Ponto marcado aqui: ' + nomePonto(nome) + '.';
+  }
   function marcarCasa() {
     var aqui = kmEstado && kmEstado.aqui; if (!aqui) return;
     var reg = Object.assign(cfg(), { tipo: 'config', casa: [Math.round(aqui[0] * 1000) / 1000, Math.round(aqui[1] * 1000) / 1000] });
@@ -2259,14 +2284,18 @@ label textarea { font-weight: 500; }
     var vt = voltar(), cs = cfg().casa;
     // Com um destino escolhido para hoje, só ele conta. Sem escolha, o leitor só comenta quando a corrida termina perto de qualquer um.
     var vOn = vt.dia === dia && vt.p.length > 0;
-    if (vt.p.length || Array.isArray(cs)) { p.voltar = { p: vOn ? [vt.p[vt.alvo] || vt.p[0]] : vt.p, km: vt.km, on: vOn }; if (!vOn && Array.isArray(cs) && cs.length === 2) p.voltar.c = cs; }
+    if (vt.p.length || Array.isArray(cs)) {
+      p.voltar = { p: vOn ? [vt.p[vt.alvo] || vt.p[0]] : vt.p, km: vt.km, on: vOn }; if (!vOn && Array.isArray(cs) && cs.length === 2) p.voltar.c = cs;
+      var gv = {}, gg = pontosGps(); p.voltar.p.forEach(function (n) { if (gg[n]) gv[n] = gg[n]; }); if (Object.keys(gv).length) p.voltar.g = gv;
+    }
     if (fixoDia > 0) p.fixoDia = Math.round(fixoDia * 100) / 100;
     if (zonas().length) p.zonas = zonas();
     if (horaCasa()) p.horaCasa = minDoDia(horaCasa());
     var t = JSON.stringify(p);
     if (t !== painelAntes) { painelAntes = t; nativo('painel|' + t); }
     // Todos os pontos de volta, para o app parar de contar sozinho quando o carro fica parado em casa.
-    var casas = vt.p.map(function (x) { return String(x).replace(/[;|]/g, ' ').trim(); }).filter(function (x) { return x.length >= 4 && x.length <= 70; });
+    var gc = pontosGps();
+    var casas = vt.p.map(function (x) { return gc[x] ? gc[x][0] + ',' + gc[x][1] : String(x).replace(/[;|]/g, ' ').trim(); }).filter(function (x) { return x.length >= 4 && x.length <= 70; });
     if (Array.isArray(cs) && cs.length === 2) casas.push(cs[0] + ',' + cs[1]);
     var tc = casas.join(';');
     if (tc !== casasAntes) { casasAntes = tc; nativo('casas|' + tc); }
@@ -2437,7 +2466,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '60';
+  var VERSAO = '61';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2494,6 +2523,7 @@ label textarea { font-weight: 500; }
     if (b.dataset.corridas) { corrTodas = !corrTodas; renderCorridasDia(itens()); arrumar(); if (!corrTodas) $('#corridas-dia').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (b.dataset.mapa) { abrirMapa(); return; }
     if (b.dataset.casa) { marcarCasa(); return; }
+    if (b.dataset.marcar) { marcarPonto(b.dataset.marcar === '?' ? null : b.dataset.marcar); return; }
     if (b.dataset.voltar) { alternarVoltar(b.dataset.voltar); return; }
     if (b.dataset.zona) { alternarZona(b.dataset.zona); return; }
     if (b.dataset.oferta) { abrirOferta(); return; }

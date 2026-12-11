@@ -1489,7 +1489,35 @@ label textarea { font-weight: 500; }
   }
   function nomeItem(n) { return /^(comiss|commission)/i.test(n) ? 'Bônus de promoção da Uber' : /^(valor extra|extra \(|tip\b)/i.test(n) ? 'Gorjetas' : /^fare$/i.test(n) ? 'Preço' : /^promotion$/i.test(n) ? 'Promoção' : n; }
   // Uber Pro: o nível lido pelo leitor e quanto as vantagens renderam em cada semana (dos relatórios).
-  function renderPro() {
+  // Meta do próximo nível do Uber Pro: pontos por dia até o fim do período e, quando dá para medir,
+  // quantas corridas por dia isso pede. Pontos por corrida = pontos ganhos entre duas leituras ÷ corridas do relatório entre elas.
+  function metaPro(p, vd, hojeIso) {
+    var r = { faltam: null, dias: null, porDia: null, ppc: null, corrDia: null, media: null };
+    if (!p || p.pontos == null || !(p.alvo > 0)) return r;
+    r.faltam = Math.max(0, p.alvo - p.pontos);
+    if (p.fim && p.fim >= hojeIso) { r.dias = Math.round((deIso(p.fim) - deIso(hojeIso)) / 864e5) + 1; r.porDia = r.faltam / r.dias; }
+    var h = Array.isArray(p.hist) ? p.hist : [];
+    if (h.length >= 2) {
+      var a = h[0], b = h[h.length - 1], n = 0;
+      Object.keys(vd).forEach(function (dt) {
+        var base = deIso(dt).getTime() / 1000;
+        vd[dt].forEach(function (v) { var t = base + v[1] * 60; if (v[1] > v[0] && t > a[0] && t <= b[0]) n++; });
+      });
+      if (b[1] > a[1] && n >= 5) r.ppc = (b[1] - a[1]) / n;
+    }
+    var dias = Object.keys(vd).filter(function (dt) { return dt < hojeIso && vd[dt].length; }).sort().slice(-7);
+    if (dias.length) r.media = dias.reduce(function (s, dt) { return s + vd[dt].filter(function (v) { return v[1] > v[0]; }).length; }, 0) / dias.length;
+    if (r.ppc && r.porDia != null) r.corrDia = Math.ceil(r.porDia / r.ppc);
+    return r;
+  }
+  function mudarFimPro(v) {
+    var p = docs.filter(function (d) { return d.id === 'pro'; })[0]; if (!p) return;
+    var reg = Object.assign({}, p, { fim: /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null }); delete reg.id;
+    docs = docs.filter(function (d) { return d.id !== 'pro'; }).concat([Object.assign({ id: 'pro' }, reg)]);
+    render(); salvar('pro', reg).catch(function () { });
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'pro-fim') mudarFimPro(e.target.value); });
+  function renderPro(lista) {
     var el = $('#pro'); if (!el) return;
     var p = docs.filter(function (d) { return d.id === 'pro'; })[0];
     var semanas = docs.filter(function (d) { return d.tipo === 'relatorio' && Array.isArray(d.detalhe); }).map(function (d) {
@@ -1505,6 +1533,20 @@ label textarea { font-weight: 500; }
         (q ? '<p class="muted">Lido em ' + esc(DM.format(q)) + ', às ' + String(q.getHours()).padStart(2, '0') + 'h' + String(q.getMinutes()).padStart(2, '0') + '.</p><p class="muted small">Para atualizar, abra a tela do Uber Pro no app da Uber com o leitor ligado.</p>' : '');
     } else {
       h += '<p class="muted">' + (NATIVO ? 'Com o leitor ligado, abra a tela do Uber Pro no app da Uber: o nível e os pontos aparecem aqui.' : 'O nível aparece aqui quando o leitor do iPhone lê a tela do Uber Pro.') + '</p>';
+    }
+    if (p && p.proximo && p.alvo && p.pontos != null) {
+      var mp = metaPro(p, viagensPorDia(lista || []), iso(hoje())), meta = '';
+      if (mp.faltam === 0) meta = '<p>Você já tem os pontos para ' + esc(p.proximo) + '.</p>';
+      else if (mp.porDia != null) {
+        meta = '<p>Faltam <b class="n">' + mp.dias + (mp.dias === 1 ? ' dia' : ' dias') + '</b> até ' + esc(DM.format(deIso(p.fim))) + ': <b class="n">' + N0.format(Math.ceil(mp.porDia)) + ' pontos por dia</b>.</p>';
+        if (mp.corrDia != null) {
+          meta += '<p>Cada corrida tem dado cerca de ' + String(Math.round(mp.ppc * 10) / 10).replace('.', ',') + ' ponto' + (mp.ppc >= 1.5 ? 's' : '') + ': são <b class="n">' + mp.corrDia + ' corridas por dia</b>, todos os dias até lá.</p>';
+          if (mp.media != null) meta += '<p class="muted">Nos últimos dias trabalhados você fez em média ' + String(Math.round(mp.media * 10) / 10).replace('.', ',') + ' corridas por dia' +
+            (mp.media >= mp.corrDia ? ': no seu ritmo, chega lá.' : ': nesse ritmo não chega. Seriam ' + (mp.corrDia - Math.floor(mp.media)) + ' corridas a mais por dia.') + '</p>';
+        } else meta += '<p class="muted small">Para dizer quantas corridas por dia isso pede, abra a tela do Uber Pro de novo daqui a um dia de trabalho: comparando os pontos com as corridas do relatório, eu calculo quantos pontos cada corrida dá.</p>';
+      }
+      h += meta + '<label class="hora-casa">Fim do período do Uber Pro <input type="date" id="pro-fim" value="' + esc(p.fim || '') + '"></label>' +
+        (p.fim ? '' : '<p class="muted small">Veja a data na tela do Uber Pro, no app da Uber. Com ela, eu mostro quantos pontos e corridas por dia faltam.</p>');
     }
     if (semanas.length) {
       h += semanas.map(function (s) { return '<div class="rl"><span class="n">Semana de ' + esc(DM.format(deIso(s.de))) + '</span><b class="n g">+' + BRL.format(s.v) + '</b></div>'; }).join('') +
@@ -1709,7 +1751,7 @@ label textarea { font-weight: 500; }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
@@ -2243,7 +2285,10 @@ label textarea { font-weight: 500; }
       if (!nv && pt == null) return true;
       var ant = docs.filter(function (d) { return d.id === 'pro'; })[0] || {};
       var px = typeof l.proximo === 'string' ? l.proximo.slice(0, 20) : null, al = l.alvo > 0 && l.alvo < 100000 ? Math.round(l.alvo) : null;
-      salvar('pro', { tipo: 'pro', nivel: nv || ant.nivel || null, pontos: pt != null ? pt : (ant.pontos != null ? ant.pontos : null), proximo: px, alvo: al, quando: Number(l.quando) || Math.round(Date.now() / 1000) }).then(render).catch(function () { });
+      var qd = Number(l.quando) || Math.round(Date.now() / 1000), hist = Array.isArray(ant.hist) ? ant.hist.slice() : [];
+      if (pt != null) { if (hist.length && hist[hist.length - 1][1] === pt) hist[hist.length - 1] = [qd, pt]; else hist.push([qd, pt]); }
+      salvar('pro', { tipo: 'pro', nivel: nv || ant.nivel || null, pontos: pt != null ? pt : (ant.pontos != null ? ant.pontos : null), proximo: px || ant.proximo || null, alvo: al || ant.alvo || null,
+        fim: ant.fim || null, hist: hist.slice(-60), quando: qd }).then(render).catch(function () { });
       return true;
     }
     if (!usuario || !(l.valor > 0) || ['ganho', 'gasolina', 'gasto'].indexOf(l.tipo) < 0) return false;
@@ -2466,7 +2511,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '61';
+  var VERSAO = '62';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

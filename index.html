@@ -617,6 +617,7 @@ label textarea { font-weight: 500; }
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="minimo" aria-label="Seu mínimo"></section>
       <section class="card" id="horas" aria-label="Ganho por hora"></section>
+      <section class="card" id="turnos" aria-label="Melhores turnos" hidden></section>
       <section class="card" id="corridas-dia" aria-label="Corridas do dia por ganho por hora" hidden></section>
       <section class="card" id="ofertas" aria-label="Ofertas avaliadas" hidden></section>
       <section class="card" id="pro" aria-label="Uber Pro"></section>
@@ -728,6 +729,42 @@ label textarea { font-weight: 500; }
       if (u && t[0] - u[1] <= 60) u[1] = Math.max(u[1], t[1]); else s.push([t[0], t[1]]);
     });
     return s;
+  }
+  // Turnos de 3 horas (5h–8h, 8h–11h…) por dia da semana: quanto rendeu por hora, contando a espera entre corridas.
+  // Só entra turno com pelo menos 1 hora rodando somada. Devolve [{dow, k, ini, min, valor, corridas, dias, ph}].
+  function turnos(lista) {
+    var porDia = {}, c = {};
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.viagens && x.viagens.length) porDia[x.data] = (porDia[x.data] || []).concat(x.viagens); });
+    function bl(m) { return Math.floor((((m - 300) % 1440) + 1440) % 1440 / 180); }
+    Object.keys(porDia).forEach(function (dt) {
+      var dow = (deIso(dt).getDay() + 6) % 7, v = porDia[dt];
+      function cel(k) { var id = dow + '-' + k; return c[id] || (c[id] = { dow: dow, k: k, ini: (5 + k * 3) % 24, min: 0, valor: 0, corridas: 0, d: {} }); }
+      sessoes(v).forEach(function (s) { for (var m = s[0]; m < s[1]; m++) { var x = cel(bl(m)); x.min++; x.d[dt] = 1; } });
+      v.forEach(function (t) { if (t[1] > t[0]) { var x = cel(bl(t[0])); x.valor += t[2]; x.corridas++; } });
+    });
+    return Object.keys(c).map(function (id) { var x = c[id]; x.dias = Object.keys(x.d).length; delete x.d; x.ph = x.min ? x.valor / (x.min / 60) : 0; return x; })
+      .filter(function (x) { return x.min >= 60; }).sort(function (a, b) { return b.ph - a.ph; });
+  }
+  function nomeTurno(x) { return x.ini + 'h–' + ((x.ini + 3) % 24) + 'h'; }
+  function renderTurnos(lista) {
+    var el = $('#turnos'); if (!el) return;
+    var ts = turnos(lista), dias = {};
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.viagens && x.viagens.length) dias[x.data] = 1; });
+    var nd = Object.keys(dias).length;
+    if (ts.length < 3) { el.hidden = true; return; }
+    el.hidden = false;
+    var dow = (hoje().getDay() + 6) % 7, hojeT = ts.filter(function (x) { return x.dow === dow; });
+    function linha(x) {
+      return '<div class="item"><span class="q">' + SEM[x.dow] + ', ' + nomeTurno(x) + '<small class="n">' + x.corridas + (x.corridas === 1 ? ' corrida' : ' corridas') + '<i class="pt"></i>' +
+        (x.dias === 1 ? '1 dia' : x.dias + ' dias') + '</small></span><span class="v n">' + BRL0.format(x.ph) + '<small>/h</small></span></div>';
+    }
+    var h = '<h3>Melhores turnos</h3>';
+    if (hojeT.length) h += '<p>Hoje é ' + SEM[dow].toLowerCase() + ': o seu melhor horário tem sido <b class="n">' + nomeTurno(hojeT[0]) + '</b>, com <b class="n">' + BRL0.format(hojeT[0].ph) + ' por hora</b>.</p>';
+    h += '<div class="bloco"><h3>Rendem mais</h3>' + ts.slice(0, 3).map(linha).join('') + '</div>';
+    if (ts.length >= 6) h += '<div class="bloco"><h3>Rendem menos</h3>' + ts.slice(-3).reverse().map(linha).join('') + '</div>';
+    h += '<p class="muted small">Ganho por hora em cada turno de 3 horas, contando a espera entre as corridas, nos ' + nd + ' dias com relatório importado. ' +
+      'Turno com 1 dia só ainda é pouco para confiar: a lista fica mais certa a cada semana.</p>';
+    el.innerHTML = h;
   }
   function minutos(v) { return sessoes(v).reduce(function (a, s) { return a + s[1] - s[0]; }, 0); }
   function hm(min) { var m = Math.round(min); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); }
@@ -1209,6 +1246,8 @@ label textarea { font-weight: 500; }
         (!vt.p.length ? '<button type="button" class="link" data-novo="voltar">Informar</button>' : '<button type="button" class="sw" role="switch" aria-checked="' + ligado + '" aria-label="Volta para casa" data-voltar="' + (ligado ? 'off' : vt.p.length === 1 ? '0' : 'qual') + '"></button>') + '</div>' +
         linhaHoraCasa(aqui, vt, ligado, casa) +
         linhaZonas() +
+        (function () { var dw = (hoje().getDay() + 6) % 7, t = turnos(lista).filter(function (x) { return x.dow === dw; })[0];
+          return t ? '<p class="muted">' + SEM[dw] + ': o seu melhor horário tem sido ' + nomeTurno(t) + ' (' + BRL0.format(t.ph) + '/h).</p>' : ''; })() +
         (longe ? '<p class="muted">' + longe + '</p>' : '') +
         '<p class="muted small">Leitor: o iPhone pede a sua confirmação; na folha que abre, toque em Start Broadcast. A marca vermelha no alto mostra que está ligado. A tela é lida e descartada dentro do aparelho. Ele também abre quando você toca em Começar a rodar.</p>' +
         '<p class="muted small">Volta para casa: o leitor procura o endereço de destino da oferta no serviço de mapas da Apple e mede a distância até o lugar escolhido. Desliga sozinha no dia seguinte. A distância até a sua casa é em linha reta, aumentada em 35%; a corrida no caminho é uma estimativa pelo seu ganho médio por km.</p></div>';
@@ -1751,7 +1790,7 @@ label textarea { font-weight: 500; }
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderTurnos(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
@@ -2513,7 +2552,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '63';
+  var VERSAO = '64';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

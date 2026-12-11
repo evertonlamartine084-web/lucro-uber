@@ -986,6 +986,23 @@ label textarea { font-weight: 500; }
     $('#reserva').innerHTML = h;
   }
   /* GPS-INICIO: o que sai do trajeto gravado pelo app de iPhone (campo t do documento km: [minuto, metros, lat, lon]). */
+  // Liga cada corrida do relatório a no máximo uma oferta do mesmo dia. Primeiro pelo valor igual (até 20 min de diferença),
+  // depois pela oferta mais parecida que apareceu de 3 min antes a 8 min depois do pedido (o valor pode mudar com parada).
+  // Devolve, para cada oferta, se foi aceita (true) ou não (false).
+  function casar(ofs, vs) {
+    var dono = ofs.map(function () { return false; }), livre = vs.map(function () { return true; });
+    function passo(cabe, nota) {
+      vs.forEach(function (v, j) {
+        if (!livre[j]) return;
+        var melhor = -1, mn = Infinity;
+        ofs.forEach(function (o, i) { if (!dono[i] && cabe(o, v)) { var n = nota(o, v); if (n < mn) { mn = n; melhor = i; } } });
+        if (melhor >= 0) { dono[melhor] = true; livre[j] = false; }
+      });
+    }
+    passo(function (o, v) { return Math.abs(o.valor - v[2]) < 0.06 && Math.abs(o.hora - v[0]) <= 20; }, function (o, v) { return Math.abs(o.hora - v[0]); });
+    passo(function (o, v) { return o.hora >= v[0] - 3 && o.hora <= v[0] + 8; }, function (o, v) { return Math.abs(o.valor - v[2]) + Math.abs(o.hora - v[0]) / 10; });
+    return dono;
+  }
   function viagensPorDia(lista) {
     var m = {}; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.viagens.length) m[x.data] = (m[x.data] || []).concat(x.viagens); });
     return m;
@@ -1071,9 +1088,19 @@ label textarea { font-weight: 500; }
     var vd = viagensPorDia(lista), rel = {};
     docs.forEach(function (d) { if (d.tipo === 'ganho' && d.origem === 'relatorio') rel[String(d.data).slice(0, 10)] = 1; });
     var ac = 0, re = 0, sem = 0, ruins = 0, ruinsV = 0, boas = 0, acV = 0, acK = 0, reV = 0, reK = 0, canc = 0, cancV = 0;
+    // Dia com relatório importado: o relatório decide o que foi aceito; o leitor só vale nos dias sem relatório.
+    var pelo = new Map(), porData = {};
+    of.forEach(function (o) { (porData[o.data] = porData[o.data] || []).push(o); });
+    Object.keys(porData).forEach(function (dt) {
+      if (!rel[dt]) return;
+      var ofs = porData[dt], ok = casar(ofs, vd[dt] || []);
+      ofs.forEach(function (o, i) { pelo.set(o, ok[i]); });
+    });
     of.forEach(function (o) {
-      if (o.cancelada) { canc++; cancV += o.valor; return; }
-      var a = o.aceita != null ? !!o.aceita : rel[o.data] ? (vd[o.data] || []).some(function (v) { return Math.abs(v[0] - o.hora) <= 3 || (Math.abs(v[2] - o.valor) < 0.06 && Math.abs(v[0] - o.hora) <= 20); }) : null;
+      var a = pelo.has(o) ? pelo.get(o) : null;
+      if (a == null && o.cancelada) { canc++; cancV += o.valor; return; }
+      if (a === false && o.cancelada) { canc++; cancV += o.valor; return; }
+      if (a == null) a = o.aceita != null ? !!o.aceita : null;
       if (a == null) { sem++; return; }
       if (a) { ac++; if (o.veredito === 'nao') { ruins++; ruinsV += o.valor; } } else { re++; if (o.veredito === 'vale') boas++; }
       if (o.km > 0) { if (a) { acV += o.valor; acK += o.km; } else { reV += o.valor; reK += o.km; } }
@@ -2410,7 +2437,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '59';
+  var VERSAO = '60';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

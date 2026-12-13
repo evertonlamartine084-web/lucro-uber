@@ -956,6 +956,17 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'cartao-fecha') mudarFechaCartao(e.target.value); });
   // Gasolina paga (os abastecimentos lançados), para conferir a fatura do cartão. Sem dia de fechamento, conta o mês.
+  // Gasolina paga por semana (segunda a domingo), com o que entrou na mesma semana. Devolve as últimas n semanas com algum valor.
+  function gasSemanas(lista, n) {
+    var s = {};
+    function seg(dt) { var d = deIso(dt); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); }
+    lista.forEach(function (x) {
+      if (x.tipo !== 'gasolina' && x.tipo !== 'ganho') return;
+      var k = seg(x.data), w = s[k] || (s[k] = { de: k, gas: 0, n: 0, ganho: 0 });
+      if (x.tipo === 'gasolina') { w.gas += x.valor; w.n++; } else w.ganho += x.valor;
+    });
+    return Object.keys(s).sort().reverse().map(function (k) { return s[k]; }).filter(function (w) { return w.gas > 0 || w.ganho > 0; }).slice(0, n);
+  }
   function renderGasPaga(lista) {
     var fecha = Number(cfg().cartaoFecha) || 0, hj = iso(hoje()), p, ant;
     if (fecha) { p = cicloCartao(hj, fecha); var d0 = deIso(p.de); d0.setDate(d0.getDate() - 1); ant = cicloCartao(iso(d0), fecha); }
@@ -969,7 +980,16 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
       ': ' + (agora.length === 1 ? '1 abastecimento' : agora.length + ' abastecimentos') + '.' +
       (totA > 0 ? ' ' + (fecha ? 'Fatura anterior' : 'Mês anterior') + ': ' + BRL.format(totA) + '.' : '') + '</p>' +
       agora.map(function (x) { return '<div class="rl"><span class="n">' + esc(DM.format(deIso(x.data))) + (x.litros ? '<i class="pt"></i>' + N1.format(x.litros) + ' l' : '') + '</span><b class="n c">−' + BRL.format(x.valor) + '</b></div>'; }).join('') +
-      '<label class="linha-campo">A fatura fecha no dia <input type="number" id="cartao-fecha" inputmode="numeric" min="1" max="28" placeholder="Ex.: 5" value="' + (fecha || '') + '"></label>' +
+      (function () {
+        var ws = gasSemanas(lista, 6); if (!ws.length) return '';
+        return '<h3>Por semana</h3>' + ws.map(function (w, i) {
+          var fim = deIso(w.de); fim.setDate(fim.getDate() + 6);
+          return '<div class="item"><span class="q">' + (i === 0 && iso(hoje()) <= iso(fim) ? 'Esta semana' : 'Semana de ' + esc(DM.format(deIso(w.de)))) +
+            '<small class="n">' + (w.n === 1 ? '1 abastecimento' : w.n + ' abastecimentos') + (w.ganho > 0 && w.gas > 0 ? '<i class="pt"></i>' + Math.round(w.gas / w.ganho * 100) + '% do que você ganhou' : '') + '</small></span>' +
+            '<span class="v n c">' + (w.gas > 0 ? '−' + BRL.format(w.gas) : BRL.format(0)) + '</span></div>';
+        }).join('');
+      })() +
+      '<label class="linha-campo">A fatura fecha no dia <input type="number" id="cartao-fecha" inputmode="numeric" min="1" max="28" placeholder="–" value="' + (fecha || '') + '"></label>' +
       '<p class="muted small">Soma os abastecimentos lançados em + Lançar, contando que todos foram pagos no cartão. ' + (fecha ? 'A fatura vai do dia seguinte ao fechamento até o próximo fechamento.' : 'Informe o dia em que a fatura fecha para somar pelo período da fatura em vez do mês.') + '</p></div>';
     return h;
   }
@@ -2591,7 +2611,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '66';
+  var VERSAO = '67';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -935,6 +935,37 @@ label textarea { font-weight: 500; }
     $('#mes').innerHTML = html;
   }
 
+  // Fatura do cartão: com o dia em que a fatura fecha, o período vai do dia seguinte ao fechamento anterior até o próximo fechamento.
+  function cicloCartao(hojeIso, fecha) {
+    var t = deIso(hojeIso), y = t.getFullYear(), m = t.getMonth();
+    if (t.getDate() <= fecha) m--;
+    return { de: iso(new Date(y, m, fecha + 1)), ate: iso(new Date(y, m + 1, fecha)) };
+  }
+  function mudarFechaCartao(v) {
+    var n = Math.round(Number(v));
+    var reg = Object.assign(cfg(), { tipo: 'config', cartaoFecha: n >= 1 && n <= 28 ? n : null });
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () { });
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'cartao-fecha') mudarFechaCartao(e.target.value); });
+  // Gasolina paga (os abastecimentos lançados), para conferir a fatura do cartão. Sem dia de fechamento, conta o mês.
+  function renderGasPaga(lista) {
+    var fecha = Number(cfg().cartaoFecha) || 0, hj = iso(hoje()), p, ant;
+    if (fecha) { p = cicloCartao(hj, fecha); var d0 = deIso(p.de); d0.setDate(d0.getDate() - 1); ant = cicloCartao(iso(d0), fecha); }
+    else { var t = hoje(); p = { de: iso(new Date(t.getFullYear(), t.getMonth(), 1)), ate: iso(new Date(t.getFullYear(), t.getMonth() + 1, 0)) }; ant = { de: iso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), ate: iso(new Date(t.getFullYear(), t.getMonth(), 0)) }; }
+    var gs = lista.filter(function (x) { return x.tipo === 'gasolina'; });
+    function no(c) { return gs.filter(function (x) { return x.data >= c.de && x.data <= c.ate; }).sort(function (a, b) { return a.data < b.data ? 1 : -1; }); }
+    var agora = no(p), antes = no(ant), tot = agora.reduce(function (s, x) { return s + x.valor; }, 0), totA = antes.reduce(function (s, x) { return s + x.valor; }, 0);
+    var h = '<div class="bloco"><h3>Gasolina paga</h3>' +
+      '<div class="grande n"><b class="c">−' + BRL.format(tot) + '</b><span>' + (fecha ? 'na fatura atual' : 'neste mês') + '</span></div>' +
+      '<p class="muted">' + (fecha ? 'Fatura de ' + esc(DM.format(deIso(p.de))) + ' a ' + esc(DM.format(deIso(p.ate))) : 'De ' + esc(DM.format(deIso(p.de))) + ' a ' + esc(DM.format(deIso(p.ate)))) +
+      ': ' + (agora.length === 1 ? '1 abastecimento' : agora.length + ' abastecimentos') + '.' +
+      (totA > 0 ? ' ' + (fecha ? 'Fatura anterior' : 'Mês anterior') + ': ' + BRL.format(totA) + '.' : '') + '</p>' +
+      agora.map(function (x) { return '<div class="rl"><span class="n">' + esc(DM.format(deIso(x.data))) + (x.litros ? '<i class="pt"></i>' + N1.format(x.litros) + ' l' : '') + '</span><b class="n c">−' + BRL.format(x.valor) + '</b></div>'; }).join('') +
+      '<label class="hora-casa">A fatura do cartão fecha no dia <input type="number" id="cartao-fecha" inputmode="numeric" min="1" max="28" placeholder="Ex.: 5" value="' + (fecha || '') + '"></label>' +
+      '<p class="muted small">Soma os abastecimentos lançados em + Lançar, contando que todos foram pagos no cartão. ' + (fecha ? 'A fatura vai do dia seguinte ao fechamento até o próximo fechamento.' : 'Informe o dia em que a fatura fecha para somar pelo período da fatura em vez do mês.') + '</p></div>';
+    return h;
+  }
   function renderCarro(lista) {
     var c = carro(lista), h = '<h3>Gasolina e consumo</h3>';
     h += taxa != null
@@ -967,6 +998,7 @@ label textarea { font-weight: 500; }
         '<div><span>Km medidos</span><b>' + N0.format(tk) + '</b></div></div>' +
         '<p class="muted small">Km medidos pelo GPS do celular em ' + nd + (nd === 1 ? ' dia' : ' dias') + ', incluindo o que você rodou sem passageiro.</p></div>';
     }
+    h += renderGasPaga(lista);
     $('#carro').innerHTML = h;
   }
 
@@ -2552,7 +2584,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '64';
+  var VERSAO = '65';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

@@ -569,6 +569,13 @@ label textarea { font-weight: 500; }
 .zonas button { flex: 1; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 15px; font-weight: 500; }
 .zonas button[aria-pressed="true"] { background: #fff; color: var(--tinta); font-weight: 600; }
 .hora-casa { flex: none; min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 17px; font-weight: 600; color-scheme: dark; }
+/* Linha de ajuste: texto à esquerda, campo pequeno à direita (fatura, fim do Uber Pro). */
+label.linha-campo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; margin: 0; padding: 8px 0; border-top: 1px solid var(--fio); border-radius: 0; background: none; color: var(--nevoa); font-size: 17px; font-weight: 400; cursor: default; }
+label.linha-campo, label.linha-campo:focus-within { box-shadow: none !important; }
+label.linha-campo input { flex: none; width: auto; min-height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 17px; font-weight: 600; color-scheme: dark; text-align: center; }
+label.linha-campo input[type="number"] { width: 64px; }
+label.linha-campo input[type="date"] { min-height: 40px; font-size: 17px; font-weight: 600; }
+label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
 .hora-casa:focus-visible, .zonas button:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
 </style>
 </head>
@@ -962,7 +969,7 @@ label textarea { font-weight: 500; }
       ': ' + (agora.length === 1 ? '1 abastecimento' : agora.length + ' abastecimentos') + '.' +
       (totA > 0 ? ' ' + (fecha ? 'Fatura anterior' : 'Mês anterior') + ': ' + BRL.format(totA) + '.' : '') + '</p>' +
       agora.map(function (x) { return '<div class="rl"><span class="n">' + esc(DM.format(deIso(x.data))) + (x.litros ? '<i class="pt"></i>' + N1.format(x.litros) + ' l' : '') + '</span><b class="n c">−' + BRL.format(x.valor) + '</b></div>'; }).join('') +
-      '<label class="hora-casa">A fatura do cartão fecha no dia <input type="number" id="cartao-fecha" inputmode="numeric" min="1" max="28" placeholder="Ex.: 5" value="' + (fecha || '') + '"></label>' +
+      '<label class="linha-campo">A fatura fecha no dia <input type="number" id="cartao-fecha" inputmode="numeric" min="1" max="28" placeholder="Ex.: 5" value="' + (fecha || '') + '"></label>' +
       '<p class="muted small">Soma os abastecimentos lançados em + Lançar, contando que todos foram pagos no cartão. ' + (fecha ? 'A fatura vai do dia seguinte ao fechamento até o próximo fechamento.' : 'Informe o dia em que a fatura fecha para somar pelo período da fatura em vez do mês.') + '</p></div>';
     return h;
   }
@@ -1616,7 +1623,7 @@ label textarea { font-weight: 500; }
             (mp.media >= mp.corrDia ? ': no seu ritmo, chega lá.' : ': nesse ritmo não chega. Seriam ' + (mp.corrDia - Math.floor(mp.media)) + ' corridas a mais por dia.') + '</p>';
         } else meta += '<p class="muted small">Para dizer quantas corridas por dia isso pede, abra a tela do Uber Pro de novo daqui a um dia de trabalho: comparando os pontos com as corridas do relatório, eu calculo quantos pontos cada corrida dá.</p>';
       }
-      h += meta + '<label class="hora-casa">Fim do período do Uber Pro <input type="date" id="pro-fim" value="' + esc(p.fim || '') + '"></label>' +
+      h += meta + '<label class="linha-campo">Fim do período <input type="date" id="pro-fim" value="' + esc(p.fim || '') + '"></label>' +
         (p.fim ? '' : '<p class="muted small">Veja a data na tela do Uber Pro, no app da Uber. Com ela, eu mostro quantos pontos e corridas por dia faltam.</p>');
     }
     if (semanas.length) {
@@ -2584,7 +2591,7 @@ label textarea { font-weight: 500; }
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '65';
+  var VERSAO = '66';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

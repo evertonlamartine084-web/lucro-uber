@@ -574,6 +574,7 @@ label.linha-campo { display: flex; align-items: center; justify-content: space-b
 label.linha-campo, label.linha-campo:focus-within { box-shadow: none !important; }
 label.linha-campo input { flex: none; width: auto; min-height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .1); box-shadow: var(--brilho); color: inherit; font: inherit; font-size: 17px; font-weight: 600; color-scheme: dark; text-align: center; }
 label.linha-campo input[type="number"] { width: 64px; }
+label.linha-campo input[type="text"] { width: 120px; }
 label.linha-campo input[type="date"] { min-height: 40px; font-size: 17px; font-weight: 600; }
 label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
 .hora-casa:focus-visible, .zonas button:focus-visible { outline: 2px solid #FFC83D; outline-offset: 2px; }
@@ -955,6 +956,56 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     render(); salvar('config', reg).catch(function () { });
   }
   document.addEventListener('change', function (e) { if (e.target && e.target.id === 'cartao-fecha') mudarFechaCartao(e.target.value); });
+  // Caixinha da gasolina: quanto deveria estar guardado = abastecimentos ainda não pagos no cartão.
+  // Com fechamento e vencimento: tudo depois do fechamento da última fatura já vencida. Só com fechamento: a fatura atual. Sem nada: o mês.
+  function caixinhaDeve(gs, hojeIso, fecha, vence) {
+    var t = deIso(hojeIso), de;
+    if (fecha && vence) {
+      for (var k = 0; k < 4; k++) {        // fechamentos do mais recente para trás; o primeiro cujo vencimento já passou
+        var f = new Date(t.getFullYear(), t.getMonth() - k, fecha), v = new Date(f.getFullYear(), f.getMonth() + (vence > fecha ? 0 : 1), vence);
+        if (f <= t && v <= t) { f.setDate(f.getDate() + 1); de = iso(f); break; }
+      }
+    } else if (fecha) de = cicloCartao(hojeIso, fecha).de;
+    if (!de) de = iso(new Date(t.getFullYear(), t.getMonth(), 1));
+    var xs = gs.filter(function (x) { return x.tipo === 'gasolina' && x.data >= de && x.data <= hojeIso; });
+    return { de: de, deve: Math.round(xs.reduce(function (s, x) { return s + x.valor; }, 0) * 100) / 100, n: xs.length };
+  }
+  function mudarConfig(campo, v) {
+    var reg = Object.assign(cfg(), { tipo: 'config' }); reg[campo] = v;
+    docs = docs.filter(function (d) { return d.id !== 'config'; }).concat([Object.assign({ id: 'config' }, reg)]);
+    render(); salvar('config', reg).catch(function () { });
+  }
+  function salvarCaixinha(saldo, quando) {
+    var reg = { tipo: 'caixinha', saldo: Math.round(saldo * 100) / 100, quando: quando || Math.round(Date.now() / 1000) };
+    docs = docs.filter(function (d) { return d.id !== 'caixinha'; }).concat([Object.assign({ id: 'caixinha' }, reg)]);
+    render(); salvar('caixinha', reg).catch(function () { });
+  }
+  document.addEventListener('change', function (e) {
+    var id = e.target && e.target.id, n;
+    if (id === 'cartao-vence') { n = Math.round(Number(e.target.value)); mudarConfig('cartaoVence', n >= 1 && n <= 31 ? n : null); }
+    if (id === 'caixinha-saldo' && e.target.value !== '') { n = num(e.target.value); if (n >= 0 && n < 100000) salvarCaixinha(n); }
+  });
+  function renderCaixinha(lista) {
+    var c = cfg(), fecha = Number(c.cartaoFecha) || 0, vence = Number(c.cartaoVence) || 0, hj = iso(hoje());
+    var d = caixinhaDeve(lista, hj, fecha, vence), cx = docs.filter(function (x) { return x.id === 'caixinha'; })[0], tem = cx ? Number(cx.saldo) || 0 : null;
+    var h = '<div class="bloco"><h3>Caixinha da gasolina</h3>';
+    if (tem == null) h += '<p class="muted">Abra a caixinha Gasolina no Nubank com o leitor de ofertas ligado: o saldo vem para cá sozinho. Ou digite abaixo.</p>';
+    else {
+      var falta = Math.round((d.deve - tem) * 100) / 100;
+      h += falta > 0.009
+        ? '<div class="grande n"><b class="c">Falta ' + BRL.format(falta) + '</b><span>para ficar em dia</span></div>'
+        : '<div class="grande n"><b>Em dia</b><span>' + (falta < -0.009 ? 'sobram ' + BRL.format(-falta) + ' na caixinha' : 'nem falta nem sobra') + '</span></div>';
+      h += '<div class="item"><span class="q">Já guardado<small class="n">lido em ' + esc(DM.format(new Date(cx.quando * 1000))) + ' às ' + esc(hm(new Date(cx.quando * 1000).getHours() * 60 + new Date(cx.quando * 1000).getMinutes())) + '</small></span><span class="v n">' + BRL.format(tem) + '</span></div>';
+    }
+    h += '<div class="item"><span class="q">Deveria ter<small class="n">' + (d.n === 1 ? '1 abastecimento' : d.n + ' abastecimentos') + ' desde ' + esc(DM.format(deIso(d.de))) + '</small></span><span class="v n">' + BRL.format(d.deve) + '</span></div>';
+    h += '<label class="linha-campo">Saldo guardado <input type="text" id="caixinha-saldo" aria-label="Saldo da caixinha" inputmode="decimal" placeholder="R$" value=""></label>' +
+      '<label class="linha-campo">A fatura vence no dia <input type="number" id="cartao-vence" inputmode="numeric" min="1" max="31" placeholder="–" value="' + (vence || '') + '"></label>' +
+      '<p class="muted small">Caixinha: "Deveria ter" soma os abastecimentos que o cartão ainda não cobrou: ' +
+      (fecha && vence ? 'tudo depois do fechamento da última fatura que já venceu (fecha dia ' + fecha + ', vence dia ' + vence + '). Quando a fatura vence, tire da caixinha o que pagou: a conta recomeça sozinha.'
+        : fecha ? 'por enquanto, só a fatura atual. Informe o dia do vencimento para a conta seguir até a fatura ser paga.' : 'por enquanto, o mês. Informe o dia em que a fatura fecha e o vencimento.') +
+      ' Conta que toda gasolina lançada foi paga no cartão.</p></div>';
+    return h;
+  }
   // Gasolina paga (os abastecimentos lançados), para conferir a fatura do cartão. Sem dia de fechamento, conta o mês.
   // Gasolina paga por semana (segunda a domingo), com o que entrou na mesma semana. Devolve as últimas n semanas com algum valor.
   function gasSemanas(lista, n) {
@@ -1026,6 +1077,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
         '<p class="muted small">Km medidos pelo GPS do celular em ' + nd + (nd === 1 ? ' dia' : ' dias') + ', incluindo o que você rodou sem passageiro.</p></div>';
     }
     h += renderGasPaga(lista);
+    h += renderCaixinha(lista);
     $('#carro').innerHTML = h;
   }
 
@@ -2378,6 +2430,10 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   window.kmLancar = function (l) {
     if (usuario && l && (l.tipo === 'oferta' || l.tipo === 'resposta')) return lancarOferta(l);
+    if (usuario && l && l.tipo === 'caixinha') {     // saldo da caixinha Gasolina lido no Nubank
+      if (l.saldo >= 0 && l.saldo < 100000) salvarCaixinha(Number(l.saldo), Number(l.quando) || 0);
+      return true;
+    }
     if (usuario && l && l.tipo === 'pro') {     // tela do Uber Pro lida pelo leitor
       var nv = typeof l.nivel === 'string' ? l.nivel.slice(0, 20) : null, pt = l.pontos >= 0 && l.pontos < 100000 ? Math.round(l.pontos) : null;
       var ant = docs.filter(function (d) { return d.id === 'pro'; })[0] || {};
@@ -2611,7 +2667,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '67';
+  var VERSAO = '68';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

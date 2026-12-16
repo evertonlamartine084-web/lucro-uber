@@ -1914,6 +1914,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
       '<button type="button" class="e-ganho" data-novo="ganho"><span>Ganhei na Uber</span><span>+</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasolina"><span>Gasolina</span><span>−</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasto"><span>Outro gasto</span><span>−</span></button>' +
+      '<button type="button" class="e-cancelar" data-uber="1"><span>Baixar relatório no site da Uber</span><span>↗</span></button>' +
       '<button type="button" class="e-cancelar" data-importar="1"><span>Importar relatório da Uber (PDF)</span><span>↑</span></button>' +
       '<button type="button" class="e-cancelar" data-oferta="1"><span>Testar uma oferta</span><span>?</span></button>' +
       '<button type="button" class="e-cancelar" data-cancelar="1"><span>Cancelar</span></button></div>');
@@ -2667,7 +2668,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '68';
+  var VERSAO = '69';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2738,6 +2739,8 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (b.dataset.fechamenu) { fechar(); return; }
     if (b.dataset.tela) { fechar(); irPara(b.dataset.tela); return; }
     if (b.dataset.lancar) { escolher(); return; }
+    // Abre a página de extratos da Uber fora do app (no iPhone vai para o Safari), onde se baixa o PDF para importar.
+    if (b.dataset.uber) { var l = document.createElement('a'); l.href = 'https://drivers.uber.com/earnings/statements'; l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }
     if (b.dataset.editar) { editar(b.dataset.editar); return; }

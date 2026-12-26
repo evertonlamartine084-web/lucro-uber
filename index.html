@@ -878,7 +878,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (m) frases += '<p class="small">' + (s.ganho >= m ? 'Meta batida.' : 'Faltam <b class="n">' + BRL0.format(m - s.ganho) + '</b> para a meta' + emHoras(m - s.ganho) + '.') + '</p>';
     if (emp > 0 && (!m || s.ganho < emp)) frases += '<p class="small">' + (s.ganho >= emp ? 'Carro e gasolina do dia já estão pagos.' : 'Faltam <b class="n">' + BRL0.format(emp - s.ganho) + '</b> para pagar o carro e a gasolina do dia' + (m ? '' : emHoras(emp - s.ganho)) + '.') + '</p>';
     doDia.forEach(function (x) {
-      var g = x.tipo === 'ganho', nome = g ? 'Uber' : x.tipo === 'gasolina' ? 'Abastecimento' : (x.cat || 'Outro gasto');
+      var g = x.tipo === 'ganho', nome = g ? 'Corridas' : x.tipo === 'gasolina' ? 'Abastecimento' : (x.cat || 'Outro gasto');
       var consumo = x.tipo === 'gasolina' && taxa != null, daRes = daReserva(x, reserva());
       var extra = g ? (x.corridas ? x.corridas + ' corridas' : '') : '';
       if (x.tipo === 'gasolina' && x.litros > 0) extra = L2.format(x.litros) + ' L ·  ' + BRL.format(x.valor / x.litros) + ' o litro';
@@ -1911,7 +1911,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   function escolher() {
     tipoForm = null;
     mostrar('<h2>O que você quer lançar?</h2><div class="escolha">' +
-      '<button type="button" class="e-ganho" data-novo="ganho"><span>Ganhei na Uber</span><span>+</span></button>' +
+      '<button type="button" class="e-ganho" data-novo="ganho"><span>Ganhei</span><span>+</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasolina"><span>Gasolina</span><span>−</span></button>' +
       '<button type="button" class="e-gasto" data-novo="gasto"><span>Outro gasto</span><span>−</span></button>' +
       '<button type="button" class="e-cancelar" data-uber="1"><span>Baixar relatório no site da Uber</span><span>↗</span></button>' +
@@ -2016,7 +2016,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
         '<label><input type="radio" name="f-per" id="f-per-mes" value="mes"' + (e.periodo === 'ano' ? '' : ' checked') + '><span>por mês</span></label>' +
         '<label><input type="radio" name="f-per" id="f-per-ano" value="ano"' + (e.periodo === 'ano' ? ' checked' : '') + '><span>por ano</span></label></div></div>';
     }
-    else if (tipo === 'ganho') { t = ed ? 'Editar ganho' : 'Quanto você ganhou na Uber?'; corpo = campo('f-valor', 'Valor (R$)', '', val) + dia; }
+    else if (tipo === 'ganho') { t = ed ? 'Editar ganho' : 'Quanto você ganhou?'; corpo = campo('f-valor', 'Valor (R$)', '', val) + dia; }
     else if (tipo === 'gasolina') {
       t = ed ? 'Editar abastecimento' : 'Gasolina';
       corpo = '<div class="duas">' + campo('f-valor', 'Valor pago (R$)', '', val) + campo('f-litros', 'Litros', '', br(Number(e.litros))) + '</div>' +
@@ -2238,7 +2238,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   /* RELATORIO-FIM */
 
-  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDFJS_ANTIGO = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/', previa = null;
+  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDFJS_ANTIGO = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/', previa = null, escolhaImp = {};
   async function importar(arq) {
     previa = null; var etapa = 'inicio', lido = null;
     mostrar('<h2>Lendo o relatório…</h2>');
@@ -2261,31 +2261,24 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
       if (!r.dias.length) throw new Error('vazio');
       if (r.declarado == null || (Math.abs(r.declarado - r.total) > 0.011 && Math.abs(r.declarado + r.anteriores - r.total) > 0.011)) { lido = r; throw new Error('soma'); }
       previa = r;
-      var lista = itens(), h = '<h2>Relatório da Uber</h2>', mantidos = 0;
-      r.dias.forEach(function (d) {
-        var ja = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d.data) ja += x.valor; });
-        // O último dia do relatório pode estar pela metade. Corridas lançadas com horário (pelo leitor) ficam só se
-        // terminaram depois da última do relatório e não estão nele; as outras (e as canceladas) saem.
-        // Lançamento sem horário (à mão) mantém a regra antiga: se o app tem mais que o relatório, fica o do app.
-        var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== 'uber-' + d.data; });
-        var comHora = velhos.filter(function (x) { return Array.isArray(x.viagens) && x.viagens.length && x.origem !== 'relatorio'; });
-        var semHora = velhos.filter(function (x) { return comHora.indexOf(x) < 0; });
-        var fim = (d.viagens || []).reduce(function (m, v) { return Math.max(m, v[1] || 0); }, -1);
-        d.manter = d.data === r.ate && semHora.length > 0 && ja > d.valor + 0.5;
-        d.fica = d.data === r.ate && !d.manter ? comHora.filter(function (x) {
-          var v = x.viagens[x.viagens.length - 1];
-          return v[1] > fim + 5 && !(d.viagens || []).some(function (t) { return Math.abs(t[2] - x.valor) < 0.011; });
-        }) : [];
-        d.mais = d.fica.reduce(function (s, x) { return s + x.valor; }, 0);
-        if (d.manter) mantidos++;
-        h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small>' + d.corridas + ' corridas' +
-          (d.manter ? ' ·  o relatório tem ' + BRL.format(d.valor) + ' e você já lançou mais: fica o seu' : d.fica.length ? ' ·  mais ' + (d.fica.length === 1 ? '1 corrida' : d.fica.length + ' corridas') + ' depois do relatório' : ja > 0 ? ' ·  no app: ' + BRL.format(ja) : '') + '</small></div><span class="v n g">' + BRL.format(d.manter ? ja : d.valor + d.mais) + '</span></div>';
+      escolhaImp = {};
+      itens().forEach(function (x) { if (original(x.id).somar) escolhaImp[x.id] = 'somar'; });   // já respondido numa importação anterior
+      var h = '<h2>Relatório da Uber</h2>';
+      r.dias.forEach(function (d, i) {
+        var j = juntar(d, r.ate, listaImport(), escolhaImp);
+        h += '<div class="item"><div class="q">' + esc(maiuscula(DIA.format(deIso(d.data)))) + '<small id="i-nota-' + i + '"></small></div><span class="v n g" id="i-total-' + i + '"></span></div>';
+        j.aMao.forEach(function (x) {
+          h += '<div class="campo">Você lançou ' + BRL.format(x.valor) + ' à mão neste dia. De onde é?<div class="chips">' +
+            [['somar', 'Da 99: somar'], ['trocar', 'Da Uber: trocar']].map(function (o) {
+              return '<label><input type="radio" name="i-' + esc(x.id) + '" data-imp="' + esc(x.id) + '" value="' + o[0] + '"' + (escolhaImp[x.id] === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>';
+            }).join('') + '</div></div>';
+        });
       });
       h += '<div class="item"><div class="q"><b>Total do relatório</b></div><span class="v n">' + BRL.format(r.total) + '</span></div>' +
-        '<p class="muted small">' + (mantidos ? 'O último dia do relatório parece incompleto (ele foi gerado antes de você terminar de rodar), então o valor que você lançou nesse dia não muda. Importe de novo quando o dia fechar para trazer os horários das corridas. ' : '') + 'Nos outros dias, os ganhos já lançados serão trocados pelos do relatório. Gasolina e outros gastos não mudam.</p>' +
+        '<p class="muted small">As corridas da Uber que já estavam no app serão trocadas pelas do relatório. O que você marcar como da 99 continua no dia, somado. Gasolina e outros gastos não mudam.</p>' +
         '<p class="erro" id="i-erro" role="alert"></p>' +
         '<div class="acoes"><button type="button" class="ok" data-confirmar="1">Lançar esses ganhos</button><button type="button" data-cancelar="1">Cancelar</button></div>';
-      mostrar(h);
+      mostrar(h); pintarImport();
     } catch (e) {
       var cod = e && e.message, msg =
         cod === 'soma' ? 'Somei ' + BRL.format(lido.total) + ' nas corridas, mas o relatório diz ' + (lido.declarado == null ? 'um total que não achei' : BRL.format(lido.declarado)) + '. Como não bateu, não lancei nada.'
@@ -2299,17 +2292,59 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
         '</p><div class="escolha"><button type="button" class="e-cancelar" data-cancelar="1"><span>Fechar</span></button></div>');
     }
   }
+  // Junta um dia do relatório da Uber com o que já está no app. Ganho lançado à mão pode ser da 99: "somar" fica no dia,
+  // "trocar" sai e entra o relatório. Sem resposta, fica como pendente e nada é apagado.
+  function juntar(d, ate, lista, escolha) {
+    var soma = function (l) { return l.reduce(function (s, x) { return s + x.valor; }, 0); };
+    var doDia = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data; });
+    var velhos = doDia.filter(function (x) { return x.id !== 'uber-' + d.data; });
+    var comHora = velhos.filter(function (x) { return x.viagens.length; }), semHora = velhos.filter(function (x) { return !x.viagens.length; });
+    var aMao = semHora.filter(function (x) { return x.origem !== 'print'; });
+    var somar = aMao.filter(function (x) { return escolha[x.id] !== 'trocar'; }), daUber = semHora.filter(function (x) { return somar.indexOf(x) < 0; });
+    // O último dia do relatório pode estar pela metade. Se o app tem mais da Uber que o relatório, à mão, fica o do app.
+    // Corridas com horário (do leitor) ficam só se terminaram depois da última do relatório e não estão nele.
+    var ultimo = d.data === ate, manter = ultimo && daUber.length > 0 && soma(doDia) - soma(somar) > d.valor + 0.5;
+    var fim = (d.viagens || []).reduce(function (m, v) { return Math.max(m, v[1] || 0); }, -1);
+    var depois = ultimo && !manter ? comHora.filter(function (x) {
+      return x.viagens[x.viagens.length - 1][1] > fim + 5 && !(d.viagens || []).some(function (t) { return Math.abs(t[2] - x.valor) < 0.011; });
+    }) : [];
+    var saem = manter ? [] : velhos.filter(function (x) { return somar.indexOf(x) < 0 && depois.indexOf(x) < 0; });
+    return { aMao: aMao, somar: somar, pendentes: aMao.filter(function (x) { return !escolha[x.id]; }), manter: manter, depois: depois, saem: saem,
+      antes: soma(doDia), total: manter ? soma(doDia) : d.valor + soma(somar) + soma(depois) };
+  }
+  function listaImport() { return itens().map(function (x) { x.origem = original(x.id).origem || ''; return x; }); }
+  function pintarImport() {
+    if (!previa) return;
+    var lista = listaImport();
+    previa.dias.forEach(function (d, i) {
+      var j = juntar(d, previa.ate, lista, escolhaImp), n = $('#i-nota-' + i), t = $('#i-total-' + i);
+      if (!n || !t) return;
+      n.textContent = d.corridas + ' corridas' +
+        (j.manter ? ' ·  o relatório tem ' + BRL.format(d.valor) + ' e parece incompleto: fica o que está no app'
+          : (j.depois.length ? ' ·  mais ' + (j.depois.length === 1 ? '1 corrida' : j.depois.length + ' corridas') + ' depois do relatório' : '') + (j.antes > 0 ? ' ·  no app: ' + BRL.format(j.antes) : ''));
+      t.textContent = j.pendentes.length ? 'Escolha' : BRL.format(j.total);
+    });
+  }
+  document.addEventListener('change', function (e) {
+    if (!e.target || !e.target.dataset || !e.target.dataset.imp) return;
+    escolhaImp[e.target.dataset.imp] = e.target.value; $('#i-erro').textContent = ''; pintarImport();
+  });
   async function confirmarImport(b) {
     if (!previa) return;
+    var lista = listaImport();
+    if (previa.dias.some(function (d) { return juntar(d, previa.ate, lista, escolhaImp).pendentes.length; })) {
+      $('#i-erro').textContent = 'Diga de onde é cada ganho lançado à mão: da 99 ou da Uber.'; return;
+    }
     b.disabled = true;
     try {
-      var lista = itens();
       for (var i = 0; i < previa.dias.length; i++) {
-        var d = previa.dias[i], id = 'uber-' + d.data;
-        if (d.manter) continue;
-        var ficam = (d.fica || []).map(function (x) { return x.id; });
-        var velhos = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data && x.id !== id && ficam.indexOf(x.id) < 0; });
-        for (var j = 0; j < velhos.length; j++) await remover(velhos[j].id);
+        var d = previa.dias[i], id = 'uber-' + d.data, junto = juntar(d, previa.ate, lista, escolhaImp);
+        for (var k = 0; k < junto.somar.length; k++) {     // guarda a resposta para a próxima importação
+          var o = original(junto.somar[k].id);
+          if (!o.somar) await salvar(junto.somar[k].id, Object.assign(o, { somar: true }));
+        }
+        if (junto.manter) continue;
+        for (var j = 0; j < junto.saem.length; j++) await remover(junto.saem[j].id);
         await salvar(id, { tipo: 'ganho', valor: d.valor, data: d.data, corridas: d.corridas, origem: 'relatorio', viagens: d.viagens || [] });
       }
       if (previa.detalhe.length) await salvar('rel-' + previa.de, { tipo: 'relatorio', de: previa.de, ate: previa.ate, total: previa.declarado, detalhe: previa.detalhe });
@@ -2668,7 +2703,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '69';
+  var VERSAO = '70';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

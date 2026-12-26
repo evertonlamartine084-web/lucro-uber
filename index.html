@@ -702,6 +702,8 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     var out = [];
     docs.forEach(function (d) {
       var b = { id: d.id, valor: Number(d.valor) || 0, litros: Number(d.litros) || 0, km: Number(d.km) || 0, corridas: Number(d.corridas) || 0, cat: d.cat || '', viagens: Array.isArray(d.viagens) ? d.viagens : [], data: String(d.data).slice(0, 10) };
+      if (d.dia99) b.dia99 = true;
+      if (d.dia99 || d.somar) b.semHora = true;   // ganho da 99, sem horário: fica fora das contas por hora
       if (d.tipo === 'ganho' || d.tipo === 'gasolina' || d.tipo === 'gasto') { b.tipo = d.tipo; out.push(b); }
       else if (d.tipo === 'turno' && d.fim) { b.tipo = 'ganho'; b.valor = Number(d.ganhos) || 0; b.data = iso(new Date(d.inicio)); out.push(b); }
       else if (d.tipo === 'abast') { b.tipo = 'gasolina'; b.data = iso(new Date(d.data)); out.push(b); }
@@ -791,7 +793,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     });
     Object.keys(dias).forEach(function (k) {
       var m = minutos(dias[k]); if (m < 20) return;
-      tMin += m; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k) tGanho += x.valor; });
+      tMin += m; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k && !x.semHora) tGanho += x.valor; });
     });
     blocos.forEach(function (b) { if (b.min >= 30) b.ph = b.valor / (b.min / 60); });
     return { blocos: blocos, ritmo: tMin > 0 ? tGanho / (tMin / 60) : null };
@@ -897,7 +899,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (emp > 0) conta += lin('Ponto de equilíbrio do dia', BRL0.format(emp));
     var kmd = kms()[diaSel];
     if (kmd) conta += lin('Km rodados', N0.format(kmd) + ' km' + (s.ganho > 0 ? ' ·  ' + BRL.format(s.ganho / kmd) + ' por km' : ''));
-    if (md >= 20) conta += lin('Tempo rodando', hm(md) + ' ·  ' + BRL0.format(s.ganho / (md / 60)) + ' por hora');
+    if (md >= 20) conta += lin('Tempo rodando', hm(md) + ' ·  ' + BRL0.format((s.ganho - doDia.reduce(function (a, x) { return a + (x.tipo === 'ganho' && x.semHora ? x.valor : 0); }, 0)) / (md / 60)) + ' por hora');
     if (conta || frases) h += '<details class="nota"><summary>Conta do dia</summary>' + frases + conta + '</details>';
     $('#dia').innerHTML = h;
   }
@@ -1593,7 +1595,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     });
     var lst = Object.keys(dias).sort().reverse().map(function (k) {
       var d = dias[k]; d.min = minutos(d.v); d.corridas = d.v.filter(function (t) { return t[1] > t[0]; }).length;
-      d.ganho = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k) d.ganho += x.valor; });
+      d.ganho = 0; lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === k && !x.semHora) d.ganho += x.valor; });
       return d;
     }).filter(function (d) { return d.min >= 20; });
     var tMin = 0, tGanho = 0, tCorr = 0;
@@ -1925,7 +1927,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (!dias.length) return null;
     dias.forEach(function (d) {
       vd[d].forEach(function (t) { if (t[1] > t[0]) minCorr += t[1] - t[0]; });
-      lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d) ganho += x.valor; });
+      lista.forEach(function (x) { if (x.tipo === 'ganho' && x.data === d && !x.semHora) ganho += x.valor; });
     });
     var n = dias.length, fixoDia = fixos().reduce(function (a, f) { return a + porDia(f); }, 0);
     var custoDia = ganho / n * (taxa || 0) + fixoDia, m = meta(), dm = diaMedio(lista), r = { n: n };
@@ -2298,9 +2300,10 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     var soma = function (l) { return l.reduce(function (s, x) { return s + x.valor; }, 0); };
     var doDia = lista.filter(function (x) { return x.tipo === 'ganho' && x.data === d.data; });
     var velhos = doDia.filter(function (x) { return x.id !== 'uber-' + d.data; });
-    var comHora = velhos.filter(function (x) { return x.viagens.length; }), semHora = velhos.filter(function (x) { return !x.viagens.length; });
+    var comHora = velhos.filter(function (x) { return x.viagens.length; }), semHora = velhos.filter(function (x) { return !x.viagens.length && !x.dia99; });
     var aMao = semHora.filter(function (x) { return x.origem !== 'print'; });
-    var somar = aMao.filter(function (x) { return escolha[x.id] !== 'trocar'; }), daUber = semHora.filter(function (x) { return somar.indexOf(x) < 0; });
+    var daUber = semHora.filter(function (x) { return aMao.indexOf(x) < 0 || escolha[x.id] === 'trocar'; });
+    var somar = velhos.filter(function (x) { return x.dia99 || (aMao.indexOf(x) >= 0 && daUber.indexOf(x) < 0); });   // o total lido da tela da 99 nem pergunta
     // O último dia do relatório pode estar pela metade. Se o app tem mais da Uber que o relatório, à mão, fica o do app.
     // Corridas com horário (do leitor) ficam só se terminaram depois da última do relatório e não estão nele.
     var ultimo = d.data === ate, manter = ultimo && daUber.length > 0 && soma(doDia) - soma(somar) > d.valor + 0.5;
@@ -2464,10 +2467,24 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     }).then(render).catch(function () { });
     return true;
   }
+  // Onde gravar o total da 99 de um dia: o já lido antes ou, se você digitou o mesmo valor à mão, o seu (para não contar duas vezes).
+  function achar99(ds, data, valor) {
+    var d = ds.filter(function (x) { return x.tipo === 'ganho' && String(x.data).slice(0, 10) === data; });
+    return d.filter(function (x) { return x.dia99; })[0] ||
+      d.filter(function (x) { return !(x.viagens || []).length && ['print', 'relatorio'].indexOf(x.origem) < 0 && Math.abs(x.valor - valor) < 0.011; })[0] || null;
+  }
   window.kmLancar = function (l) {
     if (usuario && l && (l.tipo === 'oferta' || l.tipo === 'resposta')) return lancarOferta(l);
     if (usuario && l && l.tipo === 'caixinha') {     // saldo da caixinha Gasolina lido no Nubank
       if (l.saldo >= 0 && l.saldo < 100000) salvarCaixinha(Number(l.saldo), Number(l.quando) || 0);
+      return true;
+    }
+    if (usuario && l && l.tipo === 'dia99') {     // total do dia lido em "Seus ganhos" da 99
+      if (!(l.valor > 0) || !/^\d{4}-\d\d-\d\d$/.test(l.data || '')) return true;
+      var v99 = Math.round(l.valor * 100) / 100, a99 = achar99(docs, l.data, v99);
+      if (a99 && a99.dia99 && a99.valor === v99) return true;
+      var r99 = Object.assign({}, a99 || {}, { tipo: 'ganho', valor: v99, data: l.data, dia99: true }); delete r99.id;
+      salvar(a99 ? a99.id : '99-' + l.data, r99).then(render).catch(function () { });
       return true;
     }
     if (usuario && l && l.tipo === 'pro') {     // tela do Uber Pro lida pelo leitor
@@ -2703,7 +2720,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '70';
+  var VERSAO = '71';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

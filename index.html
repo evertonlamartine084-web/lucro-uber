@@ -616,6 +616,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     <div class="tela" data-nome="inicio">
       <section class="saldo" id="saldo" aria-label="Saldo da semana"></section>
       <section class="card" id="dia" aria-label="Dia escolhido"></section>
+      <section class="card" id="zero" aria-label="Taxa zero da 99"></section>
       <section class="card" id="agora" aria-label="Agora" hidden></section>
     </div>
     <div class="tela" data-nome="mes" hidden>
@@ -673,7 +674,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   var DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
   var DM = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
   var MES = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
-  var CATS = ['Manutenção', 'Lavagem', 'Aluguel ou parcela', 'Comida', 'Outro'];
+  var CATS = ['Manutenção', 'Lavagem', 'Aluguel ou parcela', 'Comida', 'Taxa zero 99', 'Outro'];
   var FIXOS = ['Seguro', 'Parcela ou aluguel', 'IPVA', 'Celular e internet', 'Outro'];
   var LOCAL_KEY = 'lucro-uber-v2';
   var docs = [], col = null, sb = null, usuario = null, modo = 'carregando', tipoForm = null;
@@ -987,6 +988,35 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (id === 'cartao-vence') { n = Math.round(Number(e.target.value)); mudarConfig('cartaoVence', n >= 1 && n <= 31 ? n : null); }
     if (id === 'caixinha-saldo' && e.target.value !== '') { n = num(e.target.value); if (n >= 0 && n < 100000) salvarCaixinha(n); }
   });
+  // Taxa zero da 99: pacote que vale um dia. Compara o que custou com o que entrou na 99 (x.semHora) nos dias em que foi comprado.
+  function contaZero(lista, de, ate) {
+    var r = { custo: 0, n: 0, ganho: 0, dias: 0 }, dias = {};
+    lista.forEach(function (x) { if (x.tipo === 'gasto' && x.cat === 'Taxa zero 99' && x.data >= de && x.data <= ate) { r.custo += x.valor; r.n++; dias[x.data] = 1; } });
+    lista.forEach(function (x) { if (x.tipo === 'ganho' && x.semHora && dias[x.data]) r.ganho += x.valor; });
+    r.dias = Object.keys(dias).length; r.sobra = r.ganho - r.custo; r.pct = r.ganho > 0 ? r.custo / r.ganho * 100 : null;
+    return r;
+  }
+  function precoZero(lista) { var u = lista.filter(function (x) { return x.tipo === 'gasto' && x.cat === 'Taxa zero 99' && x.valor > 0; })[0]; return u ? u.valor : 30.99; }
+  function renderZero(lista) {
+    var el = $('#zero'), d = contaZero(lista, diaSel, diaSel), pref = diaSel.slice(0, 7), m = contaZero(lista, pref + '-01', pref + '-31'), p = precoZero(lista), h = '<h3>Taxa zero da 99</h3>';
+    if (d.n) {
+      h += '<div class="item"><span class="q">Pacote do dia</span><span class="v n c">−' + BRL.format(d.custo) + '</span></div>' +
+        '<div class="item"><span class="q">Ganho na 99' + (d.ganho > 0 ? '' : '<small>abra Seus ganhos na 99 com o leitor ligado</small>') + '</span><span class="v n g">' + (d.ganho > 0 ? '+' : '') + BRL.format(d.ganho) + '</span></div>';
+      if (d.ganho > 0) h += '<div class="item"><span class="q"><b>' + (d.sobra < 0 ? 'Faltou' : 'Sobrou') + ' na 99</b><small>antes da gasolina</small></span><span class="v n"><b>' + BRL.format(Math.abs(d.sobra)) + '</b></span></div>' +
+        '<p>O pacote custou <b class="n">' + N0.format(d.pct) + '%</b> do que você ganhou na 99. Só valeu se a taxa normal dela passar disso.</p>';
+    } else h += '<p class="muted">Comprou o pacote ' + (diaSel === iso(hoje()) ? 'hoje' : 'neste dia') + '? Ele entra como gasto do dia.</p>' +
+      '<div class="acoes"><button type="button" class="ok" data-zero="' + p + '">Comprei: ' + BRL.format(p) + '</button><button type="button" data-zero="outro">Outro valor</button></div>';
+    if (m.n > 1 || (m.n && !d.n)) h += '<div class="item"><span class="q">No mês<small class="n">' + (m.n === 1 ? '1 pacote' : m.n + ' pacotes') + (m.ganho > 0 ? ' ·  ' + BRL.format(m.ganho) + ' ganhos na 99 nesses dias' : '') + '</small></span><span class="v n c">−' + BRL.format(m.custo) + '</span></div>';
+    el.innerHTML = h;
+  }
+  // Se o mesmo valor já foi lançado à mão no dia como "Outro", só muda o tipo, para não contar duas vezes.
+  async function comprarZero(v) {
+    if (!(v > 0)) return;
+    var ja = itens().filter(function (x) { return x.tipo === 'gasto' && x.data === diaSel && (!x.cat || x.cat === 'Outro') && Math.abs(x.valor - v) < 0.011; })[0];
+    if (ja) await salvar(ja.id, Object.assign(original(ja.id), { cat: 'Taxa zero 99' }));
+    else await salvar('l-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { tipo: 'gasto', valor: v, cat: 'Taxa zero 99', data: diaSel });
+    render();
+  }
   function renderCaixinha(lista) {
     var c = cfg(), fecha = Number(c.cartaoFecha) || 0, vence = Number(c.cartaoVence) || 0, hj = iso(hoje());
     var d = caixinhaDeve(lista, hj, fecha, vence), cx = docs.filter(function (x) { return x.id === 'caixinha'; })[0], tem = cx ? Number(cx.saldo) || 0 : null;
@@ -1903,7 +1933,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderTurnos(lista); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderZero(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderTurnos(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
@@ -2720,7 +2750,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '71';
+  var VERSAO = '72';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
@@ -2792,6 +2822,10 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (b.dataset.tela) { fechar(); irPara(b.dataset.tela); return; }
     if (b.dataset.lancar) { escolher(); return; }
     // Abre a página de extratos da Uber fora do app (no iPhone vai para o Safari), onde se baixa o PDF para importar.
+    if (b.dataset.zero) {
+      if (b.dataset.zero === 'outro') { abrir('gasto'); var rz = document.querySelector('#form input[name="f-cat"][value="Taxa zero 99"]'); if (rz) rz.checked = true; return; }
+      b.disabled = true; comprarZero(Number(b.dataset.zero)).catch(function () { b.disabled = false; b.textContent = 'Não salvou. Tente de novo'; }); return;
+    }
     if (b.dataset.uber) { var l = document.createElement('a'); l.href = 'https://drivers.uber.com/earnings/statements'; l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); return; }
     if (b.dataset.importar) { var a = $('#arquivo'); a.value = ''; a.click(); return; }
     if (b.dataset.confirmar) { confirmarImport(b); return; }

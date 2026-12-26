@@ -622,6 +622,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     <div class="tela" data-nome="mes" hidden>
       <section class="card" id="calendario" aria-label="Calendário do mês"></section>
       <section class="card" id="mes" aria-label="Resumo do mês"></section>
+      <section class="card" id="contas" aria-label="Contas do mês"></section>
     </div>
     <div class="tela" data-nome="horas" hidden>
       <section class="card" id="minimo" aria-label="Seu mínimo"></section>
@@ -906,6 +907,48 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
 
   var diasProj = null;
+  // Contas do mês (casa e carro): só para comparar com o que a rua deixou. Não entram no custo da corrida nem no VALE / NÃO VALE.
+  function contasMes() { var d = docs.filter(function (x) { return x.id === 'contas'; })[0]; return d && Array.isArray(d.itens) ? d.itens.filter(function (c) { return c && Number(c.v) > 0; }).map(function (c) { return { n: String(c.n || 'Conta'), v: Number(c.v) }; }) : []; }
+  function lerContas(texto) {
+    var r = { itens: [], ruim: '' };
+    texto.split('\n').forEach(function (l) {
+      l = l.trim(); if (!l || r.ruim) return;
+      var m = l.match(/^(.*?)[\s:=-]*(?:R\$\s*)?(\d[\d.,]*)$/), v = m ? num(m[2], 'money') : NaN;
+      if (!m || !m[1].trim() || !(v > 0)) { r.ruim = l.slice(0, 40); return; }
+      r.itens.push({ n: m[1].trim().slice(0, 40), v: Math.round(v * 100) / 100 });
+    });
+    r.itens = r.itens.slice(0, 40);
+    return r;
+  }
+  // Dinheiro de verdade no mês: ganhos menos a gasolina paga e os outros gastos.
+  function contaContas(lista, contas, hj) {
+    var r = { total: 0, ganho: 0, gas: 0, gasto: 0 }, mes = hj.slice(0, 7), d = deIso(hj);
+    contas.forEach(function (c) { r.total += c.v; });
+    lista.forEach(function (x) {
+      if (x.data.slice(0, 7) !== mes) return;
+      if (x.tipo === 'ganho') r.ganho += x.valor; else if (x.tipo === 'gasolina') r.gas += x.valor; else if (x.tipo === 'gasto') r.gasto += x.valor;
+    });
+    r.sobra = r.ganho - r.gas - r.gasto; r.falta = r.total - r.sobra;
+    r.dias = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1;   // conta hoje
+    return r;
+  }
+  function renderContas(lista) {
+    var doCarro = fixos().filter(function (f) { return !f.reserva; }).map(function (f) { return { n: f.nome || 'Custo fixo', v: f.periodo === 'ano' ? Number(f.valor) / 12 : Number(f.valor), carro: true }; });
+    var suas = contasMes(), h = '<h3>Contas do mês</h3>';
+    if (!suas.length) h += '<p class="muted">Coloque as contas da casa para ver quanto delas a rua já pagou.</p>';
+    else {
+      var todas = suas.concat(doCarro).sort(function (a, b) { return b.v - a.v; }), r = contaContas(lista, todas, iso(hoje())), p = Math.max(0, Math.min(1, r.sobra / r.total));
+      h += '<div class="grande n"><b' + (r.falta > 0 ? ' class="c"' : '') + '>' + (r.falta > 0 ? 'Faltam ' + BRL0.format(r.falta) : 'Contas pagas') + '</b><span>' + (r.falta > 0 ? 'para pagar as contas do mês' : 'e sobram ' + BRL0.format(-r.falta)) + '</span></div>' +
+        '<div><div class="linha"><span>A rua já cobriu</span><span class="n"><b>' + BRL0.format(Math.max(0, r.sobra)) + '</b> de ' + BRL0.format(r.total) + '</span></div><div class="barra"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div></div>' +
+        '<div class="item"><span class="q">Sobrou da rua<small class="n">' + BRL0.format(r.ganho) + ' de ganho, menos ' + BRL0.format(r.gas) + ' de gasolina e ' + BRL0.format(r.gasto) + ' de outros gastos</small></span><span class="v n">' + (r.sobra < 0 ? '−' : '') + BRL.format(Math.abs(r.sobra)) + '</span></div>' +
+        todas.map(function (c) { return '<div class="item"><span class="q">' + esc(c.n) + (c.carro ? '<small>de Custos fixos</small>' : '') + '</span><span class="v n">' + BRL.format(c.v) + '</span></div>'; }).join('') +
+        '<div class="item"><span class="q"><b>Total das contas</b></span><span class="v n"><b>' + BRL.format(r.total) + '</b></span></div>' +
+        (r.falta > 0 ? '<p>Contando hoje, ' + (r.dias === 1 ? 'falta <b>1 dia</b>' : 'faltam <b class="n">' + r.dias + ' dias</b>') + ' no mês: seriam <b class="n">' + BRL0.format(r.falta / r.dias) + ' por dia</b>, já sem a gasolina.</p>' : '');
+    }
+    h += '<div><button type="button" class="link" data-novo="contas">' + (suas.length ? 'Mudar as contas' : 'Colocar as contas') + '</button></div>' +
+      '<p class="muted small">Contas do mês: usa a gasolina que você pagou no mês, e não a estimada por dia, por isso difere um pouco do Resumo. Estas contas não mudam o aviso de VALE ou NÃO VALE das corridas.</p>';
+    $('#contas').innerHTML = h;
+  }
   function renderMes(lista) {
     var h = hoje(), ini = new Date(h.getFullYear(), h.getMonth(), 1), fim = new Date(h.getFullYear(), h.getMonth() + 1, 0);
     var de = iso(ini), ate = iso(fim), hojeIso = iso(h), s = soma(lista, de, ate);
@@ -1946,7 +1989,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   function render() {
     var lista = itens();
     taxa = taxaGas(lista); est = estat(lista); ritmo = est.ritmo;
-    renderEvitar(); renderSaldo(lista); renderDia(lista); renderZero(lista); renderMes(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderTurnos(lista); renderFolga(lista);
+    renderEvitar(); renderSaldo(lista); renderDia(lista); renderZero(lista); renderMes(lista); renderContas(lista); renderCarro(lista); renderFixos(); renderReserva(lista); renderHoras(lista); renderMinimo(lista); renderOfertas(lista); renderCorridasDia(lista); renderVazio(lista); renderMapa(lista); renderAgora(lista); painelNativo(lista); renderCal(lista); renderPlano(); renderCorridas(lista); renderPro(lista); renderTurnos(lista); renderFolga(lista);
     $('#status').textContent = { carregando: 'Carregando…', conta: 'Salvo na sua conta', nuvem: 'Salvo na nuvem ·  versão ' + VERSAO, fora: '', semrede: 'Sem internet. Abra de novo quando tiver sinal.', aparelho: 'Salvo só neste aparelho', erro: 'Sem acesso aos dados agora', offline: textoSemRede() }[modo];
     renderConta(); arrumar();
   }
@@ -2082,6 +2125,9 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     } else if (tipo === 'reserva') { t = 'Reserva de manutenção'; corpo = campo('f-valor', 'Quanto separar por mês (R$)', '(óleo, pneus, revisão)', reserva() ? String(reserva().valor) : '');
     } else if (tipo === 'apoio') { t = 'Pontos de apoio';
       corpo = '<label for="f-pontos">Lugares para esperar <small>(um por linha, com a cidade)</small><textarea id="f-pontos" rows="8" autocomplete="off">' + esc(apoio().join('\n')) + '</textarea></label>';
+    } else if (tipo === 'contas') { t = 'Contas do mês';
+      corpo = '<label for="f-pontos">Suas contas <small>(uma por linha, com o valor no fim)</small><textarea id="f-pontos" rows="9" autocomplete="off" placeholder="Condomínio 250,00">' +
+        esc(contasMes().map(function (c) { return c.n + ' ' + br(c.v); }).join('\n')) + '</textarea></label><p class="muted small">O carro, o seguro e o que já está em Custos fixos entram sozinhos: não repita aqui.</p>';
     } else if (tipo === 'voltar') { t = 'Pontos de volta';
       corpo = '<label for="f-pontos">Endereços para onde você volta <small>(um por linha, com bairro e cidade)</small><textarea id="f-pontos" rows="4" autocomplete="off">' + esc(voltar().p.join('\n')) + '</textarea></label>' +
         campo('f-valor', 'Até quantos km de casa é bom', '(de 1 a 20)', String(voltar().km));
@@ -2109,6 +2155,12 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
       var lst = v('f-pontos').split(/[;\n]/).map(function (x) { return x.trim().slice(0, 70); }).filter(function (x) { return x.length >= 4; }).slice(0, 15);
       apoioPedido = false;
       try { await salvar('config', Object.assign(cfg(), { tipo: 'config', apoio: lst })); fechar(); render(); } catch (e2) { falha('Não salvou. Confira a internet e tente de novo.'); }
+      return;
+    }
+    if (tipoForm === 'contas') {
+      var lc = lerContas(v('f-pontos'));
+      if (lc.ruim) return falha('Não achei o valor nesta linha: "' + lc.ruim + '". Exemplo: Condomínio 250,00');
+      try { await salvar('contas', { tipo: 'contas', itens: lc.itens }); fechar(); render(); } catch (e3) { falha('Não salvou. Confira a internet e tente de novo.'); }
       return;
     }
     if (!(valor > 0)) return falha('Digite o valor em reais. Exemplo: 185,50');
@@ -2763,7 +2815,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '73';
+  var VERSAO = '74';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();

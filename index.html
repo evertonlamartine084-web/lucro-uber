@@ -988,27 +988,40 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
     if (id === 'cartao-vence') { n = Math.round(Number(e.target.value)); mudarConfig('cartaoVence', n >= 1 && n <= 31 ? n : null); }
     if (id === 'caixinha-saldo' && e.target.value !== '') { n = num(e.target.value); if (n >= 0 && n < 100000) salvarCaixinha(n); }
   });
-  // Taxa zero da 99: pacote que vale um dia. Compara o que custou com o que entrou na 99 (x.semHora) nos dias em que foi comprado.
-  function contaZero(lista, de, ate) {
-    var r = { custo: 0, n: 0, ganho: 0, dias: 0 }, dias = {};
+  // Taxa zero da 99: pacote de 24 horas. A 99 desconta a taxa em cada corrida e devolve na segunda seguinte; o que o pacote
+  // rende é essa devolução. O ganho lido (x.semHora) já vem sem a taxa: taxa = ganho × t ÷ (1 − t).
+  function contaZero(lista, de, ate, pct) {
+    var r = { custo: 0, n: 0, ganho: 0 }, dias = {}, t = pct / 100;
     lista.forEach(function (x) { if (x.tipo === 'gasto' && x.cat === 'Taxa zero 99' && x.data >= de && x.data <= ate) { r.custo += x.valor; r.n++; dias[x.data] = 1; } });
     lista.forEach(function (x) { if (x.tipo === 'ganho' && x.semHora && dias[x.data]) r.ganho += x.valor; });
-    r.dias = Object.keys(dias).length; r.sobra = r.ganho - r.custo; r.pct = r.ganho > 0 ? r.custo / r.ganho * 100 : null;
+    r.volta = r.ganho * t / (1 - t); r.saldo = r.volta - r.custo;
     return r;
   }
+  function precisaZero(preco, pct) { return preco * (100 - pct) / pct; }   // quanto ganhar na 99 para a taxa devolvida pagar o pacote
+  function taxa99() { var t = Number(cfg().taxa99); return t > 0 && t < 60 ? t : 8; }
   function precoZero(lista) { var u = lista.filter(function (x) { return x.tipo === 'gasto' && x.cat === 'Taxa zero 99' && x.valor > 0; })[0]; return u ? u.valor : 30.99; }
   function renderZero(lista) {
-    var el = $('#zero'), d = contaZero(lista, diaSel, diaSel), pref = diaSel.slice(0, 7), m = contaZero(lista, pref + '-01', pref + '-31'), p = precoZero(lista), h = '<h3>Taxa zero da 99</h3>';
+    var el = $('#zero'), t = taxa99(), d = contaZero(lista, diaSel, diaSel, t), pref = diaSel.slice(0, 7), m = contaZero(lista, pref + '-01', pref + '-31', t), p = precoZero(lista), h = '<h3>Taxa zero da 99</h3>';
+    var res = function (v) { return '<span class="v n ' + (v < 0 ? 'c' : 'g') + '"><b>' + (v < 0 ? '−' : '+') + BRL.format(Math.abs(v)) + '</b></span>'; };
     if (d.n) {
+      var falta = precisaZero(d.custo, t) - d.ganho;
       h += '<div class="item"><span class="q">Pacote do dia</span><span class="v n c">−' + BRL.format(d.custo) + '</span></div>' +
-        '<div class="item"><span class="q">Ganho na 99' + (d.ganho > 0 ? '' : '<small>abra Seus ganhos na 99 com o leitor ligado</small>') + '</span><span class="v n g">' + (d.ganho > 0 ? '+' : '') + BRL.format(d.ganho) + '</span></div>';
-      if (d.ganho > 0) h += '<div class="item"><span class="q"><b>' + (d.sobra < 0 ? 'Faltou' : 'Sobrou') + ' na 99</b><small>antes da gasolina</small></span><span class="v n"><b>' + BRL.format(Math.abs(d.sobra)) + '</b></span></div>' +
-        '<p>O pacote custou <b class="n">' + N0.format(d.pct) + '%</b> do que você ganhou na 99. Só valeu se a taxa normal dela passar disso.</p>';
-    } else h += '<p class="muted">Comprou o pacote ' + (diaSel === iso(hoje()) ? 'hoje' : 'neste dia') + '? Ele entra como gasto do dia.</p>' +
+        '<div class="item"><span class="q">Taxa que deve voltar<small class="n">' + (d.ganho > 0 ? 'estimativa, sobre ' + BRL.format(d.ganho) + ' na 99' : 'abra Seus ganhos na 99 com o leitor ligado') + '</small></span><span class="v n g">+' + BRL.format(d.volta) + '</span></div>' +
+        '<div class="item"><span class="q"><b>' + (d.saldo < 0 ? 'Ainda não se pagou' : 'O pacote se pagou') + '</b></span>' + res(d.saldo) + '</div>' +
+        (falta > 0 ? '<p>Para se pagar, faltam <b class="n">' + BRL0.format(falta) + '</b> de ganho na 99.</p>' : '');
+    } else h += '<p>Só compensa se você for ganhar mais de <b class="n">' + BRL0.format(precisaZero(p, t)) + '</b> na 99 em 24 horas.</p>' +
       '<div class="acoes"><button type="button" class="ok" data-zero="' + p + '">Comprei: ' + BRL.format(p) + '</button><button type="button" data-zero="outro">Outro valor</button></div>';
-    if (m.n > 1 || (m.n && !d.n)) h += '<div class="item"><span class="q">No mês<small class="n">' + (m.n === 1 ? '1 pacote' : m.n + ' pacotes') + (m.ganho > 0 ? ' ·  ' + BRL.format(m.ganho) + ' ganhos na 99 nesses dias' : '') + '</small></span><span class="v n c">−' + BRL.format(m.custo) + '</span></div>';
+    if (m.n > 1 || (m.n && !d.n)) h += '<div class="item"><span class="q">No mês<small class="n">' + (m.n === 1 ? '1 pacote' : m.n + ' pacotes') + ' ·  custaram ' + BRL.format(m.custo) + ', voltam cerca de ' + BRL.format(m.volta) + '</small></span>' + res(m.saldo) + '</div>';
+    h += '<label class="linha-campo">Taxa normal da 99 (%) <input type="number" id="taxa-99" inputmode="decimal" min="1" max="59" step="0.1" value="' + t + '"></label>' +
+      '<p class="muted small">Taxa zero: a 99 desconta a taxa em cada corrida e devolve na segunda seguinte. O pacote rende só essa devolução. A taxa muda de corrida para corrida: em Detalhes da corrida, divida "Taxa99" por "Pago pelo passageiro". A conta usa o dia da compra; se o pacote passar da meia-noite, o que você fizer no dia seguinte não entra aqui.</p>';
     el.innerHTML = h;
   }
+  document.addEventListener('change', function (e) {
+    if (!e.target || e.target.id !== 'taxa-99') return;
+    var v = Number(String(e.target.value).replace(',', '.'));
+    if (!(v >= 1 && v < 60)) { render(); return; }
+    salvar('config', Object.assign(cfg(), { tipo: 'config', taxa99: v })).then(render).catch(function () { $('#status').textContent = 'Não salvou. Confira a internet.'; });
+  });
   // Se o mesmo valor já foi lançado à mão no dia como "Outro", só muda o tipo, para não contar duas vezes.
   async function comprarZero(v) {
     if (!(v > 0)) return;
@@ -2750,7 +2763,7 @@ label.linha-campo input:focus-visible { outline: 2px solid #FFC83D; outline-offs
   }
   // Atualização: o site publica versao.txt; se o número mudou, a página recarrega sozinha
   // (o ícone instalado no celular costuma segurar a versão antiga).
-  var VERSAO = '72';
+  var VERSAO = '73';
   function verificarVersao() {
     fetch('versao.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       t = t.trim();
